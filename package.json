@@ -1,0 +1,23 @@
+{
+  "name": "checador-servidor",
+  "version": "1.0.0",
+  "description": "Advantage Checador digital: servidor de registro de asistencia",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node api.test.js",
+    "medir": "node medir-velocidad.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}
