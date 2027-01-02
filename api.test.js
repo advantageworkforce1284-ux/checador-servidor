@@ -81,7 +81,7 @@ async function ok(nombre, f) {
   });
   await ok('la lista del día se ve igual al entrar y después de la salida', async () => {
     const r = await marca('1001', 'SALIDA', 'f1'); assert.equal(r.ok, true); assert.equal(r.marcas.length, 4);
-    const e = await api({ accion: 'estado', ...cred('1001') }); assert.equal(e.marcas.length, 4); assert.deepEqual(e.permitidas, ['ENTRADA']);
+    const e = await api({ accion: 'estado', ...cred('1001') }); assert.equal(e.marcas.length, 4); assert.deepEqual(e.permitidas, []); assert.equal(e.jornada_cerrada, true);
   });
   await ok('la hora es del servidor aunque el celular mande otra', async () => {
     const r = await marca('1002', 'ENTRADA', 'h1', { hora: '2001-01-01T00:00:00Z', ts: '2001-01-01T00:00:00Z' });

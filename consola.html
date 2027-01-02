@@ -227,7 +227,7 @@ const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']
 let token = null, yo = null, ultimo = { archivo: null, codigo: '', fijo: null };
 try { token = sessionStorage.getItem('adv_tok'); } catch (e) {}
 
-function vista(id) { document.querySelectorAll('section.vista').forEach(x => x.hidden = x.id !== 'v-' + id); window.scrollTo(0, 0); }
+function vista(id) { document.querySelectorAll('section.vista').forEach(x => x.hidden = x.id !== 'v-' + id); window.scrollTo(0, 0); if (window.reajustarLogo) window.reajustarLogo(); }
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
 function mostrarErr(sel, m) { const e = $(sel); e.textContent = m; e.hidden = !m; }
 
@@ -569,6 +569,9 @@ function pintarDetalle(r) {
     setTimeout(acoplar, 950);
   }
   window.addEventListener('resize', () => { if (docked) ajustar(); });
+  window.addEventListener('scroll', () => { if (docked) ajustar(); }, { passive: true });
+  window.reajustarLogo = () => { if (docked) ajustar(); };
+  setInterval(() => { if (docked) ajustar(); }, 500);
   logo.addEventListener('click', e => { if (docked) location.reload(); });
   intro.addEventListener('click', volar);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { intro.classList.remove('play'); volar(); } else fin = setTimeout(volar, 3800);

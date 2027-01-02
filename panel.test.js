@@ -182,6 +182,15 @@ async function ok(nombre, f) { n++; try { await f(); console.log('  ✓', nombre
     assert.equal((await api({ accion: 'aceptar', ...E('1001', global.PIN1) })).ok, true);
     assert.equal((await marca('ENTRADA', 'r1')).ok, true); assert.equal((await marca('SALIDA', 'r2')).ok, true);
   });
+  await ok('tras la salida el empleado ya no ve el botón de entrada y se le explica por qué', async () => {
+    const e = await api({ accion: 'estado', ...E('1001', global.PIN1) });
+    assert.deepEqual(e.permitidas, []); assert.equal(e.jornada_cerrada, true);
+  });
+  await ok('marcar entrada justo después de la salida dice "jornada terminada", no "espera un poco"', async () => {
+    await adm('/empresa', { id: COD, min_entre_marcas_seg: 600 });
+    const r = await marca('ENTRADA', 'r2b'); assert.equal(r.codigo, 'REINGRESO'); assert.match(r.mensaje, /jornada de hoy ya terminó/);
+    await adm('/empresa', { id: COD, min_entre_marcas_seg: 0 });
+  });
   await ok('volver a entrar sin permiso se rechaza', async () => { const r = await marca('ENTRADA', 'r3'); assert.equal(r.ok, false); assert.equal(r.codigo, 'REINGRESO'); });
   await ok('volver a entrar unas horas después del mismo ciclo también exige permiso', async () => {
     await pool.query('alter table marcas disable trigger marcas_nomod');
@@ -196,6 +205,7 @@ async function ok(nombre, f) { n++; try { await f(); console.log('  ✓', nombre
     assert.equal((await j('POST', '/panel/autorizar', { num: '1001', motivo: 'otra vez el mismo permiso' }, tokC)).status, 409);
   });
   await ok('con la autorización vuelve a entrar una sola vez y queda señalado', async () => {
+    assert.deepEqual((await api({ accion: 'estado', ...E('1001', global.PIN1) })).permitidas, ['ENTRADA']); // con permiso sí se ofrece
     const r = await marca('ENTRADA', 'r4'); assert.equal(r.ok, true);
     assert.match((await pool.query("select bandera from marcas where idem = 'r4'")).rows[0].bandera, /reingreso_autorizado/);
     assert.equal((await marca('SALIDA', 'r5')).ok, true);

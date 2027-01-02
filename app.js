@@ -79,7 +79,13 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa, paginaUrl 
     const ahora = new Date(t.ahora).getTime(), maxMs = emp.max_jornada_horas * 3600000;
     const { rows: ult } = await q.query('select tipo, ts, jornada_fecha from marcas where empresa_id = $1 and num = $2 order by ts desc limit 1', [emp.id, e.num]);
     const ultima = ult.length ? { tipo: ult[0].tipo, ms: new Date(ult[0].ts).getTime(), jornada: ult[0].jornada_fecha } : null;
-    const perm = permitidas(ultima, ahora, maxMs);
+    let perm = permitidas(ultima, ahora, maxMs);
+    // Jornada terminada: no se ofrece otra entrada salvo que un supervisor la haya autorizado
+    let cerrada = false;
+    if (ultima && ultima.tipo === 'SALIDA' && !emp.permitir_reingreso && (ultima.jornada === t.hoy || ahora - ultima.ms < emp.horas_entre_jornadas * 3600000)) {
+      const { rows: [au] } = await q.query('select 1 as x from autorizaciones where empresa_id = $1 and num = $2 and usada is null and caduca > now() limit 1', [emp.id, e.num]);
+      cerrada = !au; if (cerrada) perm = [];
+    }
     const abierta = !!(ultima && ultima.tipo !== 'SALIDA' && ahora - ultima.ms <= maxMs);
     const hoyJ = abierta ? ultima.jornada : t.hoy;
     const { rows: dia } = await q.query('select tipo, ts from marcas where empresa_id = $1 and num = $2 and jornada_fecha = $3 order by ts', [emp.id, e.num, hoyJ]);
@@ -89,6 +95,7 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa, paginaUrl 
       nombre: (e.nombre + ' ' + e.apellidos).trim(),
       empresa: emp.razon_social,
       permitidas: perm,
+      jornada_cerrada: cerrada,
       marcas: dia.map(x => ({ tipo: x.tipo, hora: horaTxt(x.ts, emp.zona_horaria) })),
       requiere_aviso: !av,
       aviso_texto: av ? '' : emp.aviso_texto,
@@ -133,7 +140,8 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa, paginaUrl 
       const ultima = st._ultima, ahora = st._ahora;
       const d = decidir(ultima, p.tipo, ahora, emp.min_entre_marcas_seg * 1000, emp.max_jornada_horas * 3600000);
       let rechazo = null;
-      if (!d.ok) {
+      const esReingresoPrevio = !!(p.tipo === 'ENTRADA' && ultima && ultima.tipo === 'SALIDA' && !emp.permitir_reingreso && (ultima.jornada === st._hoy || ahora - ultima.ms < emp.horas_entre_jornadas * 3600000));
+      if (!d.ok && !(d.codigo === 'MUY_PRONTO' && esReingresoPrevio)) {
         rechazo = { codigo: d.codigo, mensaje: d.codigo === 'SECUENCIA' && ultima ? 'Ya registraste ' + nombreTipo(ultima.tipo) + ' a las ' + horaTxt(ultima.ms, emp.zona_horaria) + '.' : MENSAJES[d.codigo] };
       }
       // Regla: una sola entrada por ciclo de trabajo. Volver a entrar necesita la autorización previa de un supervisor (un solo uso).

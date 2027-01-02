@@ -37,7 +37,7 @@ const MENSAJES = {
   PRECISION: 'Tu ubicación no es lo bastante precisa. Sal a un lugar abierto y vuelve a intentar.',
   SECUENCIA: 'Esa marca no corresponde ahora.',
   MUY_PRONTO: 'Ya registraste una marca hace un momento. Espera un poco.',
-  REINGRESO: 'Ya registraste tu salida de hoy. Si necesitas regresar, avisa a tu supervisor.',
+  REINGRESO: 'Tu jornada de hoy ya terminó. Para registrar otra entrada necesitas la autorización de tu supervisor.',
   TIPO: 'Tipo de marca no válido.',
   EMPRESA: 'Empresa no reconocida.',
   ERROR: 'Ocurrió un error. Intenta de nuevo.'
