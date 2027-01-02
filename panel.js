@@ -369,6 +369,7 @@ module.exports = function montar(app, ctx) {
   panel.get('/semana', equipo, conScope(A.semana, scopeP));
   panel.get('/asistencia.csv', equipo, conScope(A.csvAsistencia, scopeP));
   panel.get('/ajustes', equipo, conScope(A.ajustesLista, scopeP));
+  panel.get('/marcas-dia', equipo, conScope(A.marcasDia, scopeP));
   panel.post('/ajuste', equipo, conScope(A.ajusteNuevo, scopeP));
   panel.post('/ajuste/resolver', equipo, conScope(A.ajusteResolver, scopeP));
   panel.get('/reglas', equipo, conScope(A.reglasGet, scopeP));
@@ -606,6 +607,7 @@ module.exports = function montar(app, ctx) {
   porEmpresa.get('/semana', conScope(A.semana, scopeC));
   porEmpresa.get('/asistencia.csv', conScope(A.csvAsistencia, scopeC));
   porEmpresa.get('/ajustes', conScope(A.ajustesLista, scopeC));
+  porEmpresa.get('/marcas-dia', conScope(A.marcasDia, scopeC));
   porEmpresa.post('/ajuste', conScope(A.ajusteNuevo, scopeC));
   porEmpresa.post('/ajuste/resolver', conScope(A.ajusteResolver, scopeC));
   porEmpresa.get('/reglas', conScope(A.reglasGet, scopeC));

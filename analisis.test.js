@@ -82,6 +82,12 @@ async function ok(nombre, f) { n++; try { await f(); console.log('  ✓', nombre
   await ok('sin sesión no hay datos', async () => { assert.equal((await j('GET', '/panel/jornadas' + rq)).status, 401); });
   await ok('otra empresa no ve estos datos', async () => { const b = await jor(tokY); assert.deepEqual(b.personas.map(p => p.num), ['9']); assert.equal(b.jornadas.filter(x => x.nombre !== 'Zeta Otra').length, 0); });
 
+  await ok('reingreso autorizado: se suman las dos comidas y no se cuenta el tiempo que estuvo fuera', async () => {
+    await dia1('5', D1, '08:00', '12:00', '12:30', '14:00'); await dia1('5', D1, '15:00', '17:00', '17:30', '19:00', { bandera: 'reingreso_autorizado' });
+    const e = fila(await jor(tokAdm, `?desde=${D1}&hasta=${D1}`), '5');
+    assert.equal(e.interrupciones, 60); assert.equal(e.comida, 60); assert.equal(e.bruto, 600); assert.equal(e.efectivo, 540); assert.ok(e.inc.some(i => i.t === 'Reingreso autorizado'));
+  });
+
   console.log('Semana y límites');
   await marca('1', 'ENTRADA', D1, '08:00'); await marca('1', 'SALIDA', D1, '21:30');
   await ok('la semana suma, calcula extra y avisa si pasa los topes de ley', async () => {
@@ -98,7 +104,8 @@ async function ok(nombre, f) { n++; try { await f(); console.log('  ✓', nombre
   await ok('un supervisor no ajusta a gente de otro equipo', async () => { assert.equal((await j('POST', '/panel/ajuste', { num: '3', fecha: D0, campo: 'sal', hora: '17:00', motivo: 'Confirmado por almacén' }, tokSup)).status, 404); });
   await ok('no se ajusta un día futuro', async () => { assert.equal((await j('POST', '/panel/ajuste', { num: '2', fecha: dia(40), campo: 'ent', hora: '08:00', motivo: 'Confirmado por almacén' }, tokSup)).status, 400); });
   await ok('registra el ajuste como pendiente y no cambia el cálculo', async () => {
-    const r = await j('POST', '/panel/ajuste', { num: '2', fecha: D0, campo: 'ent', hora: '08:00', motivo: 'Sin señal GPS al llegar; el jefe confirmó 08:00' }, tokSup);
+    const md = (await j('GET', `/panel/marcas-dia?num=2&fecha=${D0}`, null, tokSup)).body.marcas; assert.equal(md.length, 4); assert.equal(md[0].etiqueta, 'Entrada');
+    const r = await j('POST', '/panel/ajuste', { num: '2', fecha: D0, marca_id: md[0].id, hora: '08:00', motivo: 'Sin señal GPS al llegar; el jefe confirmó 08:00' }, tokSup);
     assert.equal(r.body.ok, true); idAj = r.body.id;
     const b = fila(await jor(tokSup, rq + '&ajustes=1'), '2'); assert.equal(b.ent, 505); assert.ok(b.ajustes.some(a => a.estado === 'pendiente'));
   });
@@ -124,6 +131,27 @@ async function ok(nombre, f) { n++; try { await f(); console.log('  ✓', nombre
   await ok('la lista de ajustes muestra el valor original', async () => {
     const l = (await j('GET', '/panel/ajustes', null, tokSup)).body.ajustes; assert.equal(l.length, 1); assert.equal(l[0].original, 505); assert.equal(l[0].valor_min, 480);
     assert.ok((await j('GET', '/panel/ajustes', null, tokAdm)).body.ajustes.length >= 4);
+  });
+
+  await ok('con dos ciclos se elige cuál marca corregir; las marcas de otro equipo no se ven', async () => {
+    const md = (await j('GET', `/panel/marcas-dia?num=5&fecha=${D1}`, null, tokAdm)).body.marcas;
+    assert.deepEqual(md.map(m => m.etiqueta), ['1.ª Entrada', '1.ª Salida a comida', '1.ª Regreso de comida', '1.ª Salida', '2.ª Entrada', '2.ª Salida a comida', '2.ª Regreso de comida', '2.ª Salida'].map(x => x.replace(/^1\.ª /, '2.ª ').replace(/^2\.ª /, '2.ª ')).map((x, i) => (i < 4 ? '1.ª ' : '2.ª ') + x.replace(/^\d\.ª /, '')));
+    assert.equal((await j('GET', `/panel/marcas-dia?num=5&fecha=${D1}`, null, tokSup)).status, 404);
+    const seg = md.find(m => m.etiqueta === '2.ª Entrada');
+    const a = await j('POST', '/panel/ajuste', { num: '5', fecha: D1, marca_id: seg.id, hora: '15:10', motivo: 'Regresó a las 15:10 según el jefe de turno' }, tokAdm); assert.equal(a.body.ok, true);
+    await j('POST', '/panel/ajuste/resolver', { id: a.body.id, accion: 'aprobar' }, tokAdm);
+    const sin = fila(await jor(tokAdm, `?desde=${D1}&hasta=${D1}`), '5'), con = fila(await jor(tokAdm, `?desde=${D1}&hasta=${D1}&ajustes=1`), '5');
+    assert.equal(sin.interrupciones, 60); assert.equal(con.interrupciones, 70); assert.equal(con.efectivo, 530); assert.equal(con.ent, 480); // la primera entrada no cambió
+    const l = (await j('GET', '/panel/ajustes', null, tokAdm)).body.ajustes.find(x => x.id === a.body.id); assert.equal(l.etiqueta, '2.ª Entrada'); assert.equal(l.original, 900); assert.equal(l.accion, 'corregir');
+  });
+  await ok('una marca ajena no se puede corregir', async () => {
+    const md = (await j('GET', `/panel/marcas-dia?num=1&fecha=${D0}`, null, tokAdm)).body.marcas;
+    assert.equal((await j('POST', '/panel/ajuste', { num: '2', fecha: D0, marca_id: md[0].id, hora: '08:00', motivo: 'Marca de otra persona' }, tokAdm)).status, 404);
+  });
+  await ok('agregar una marca que faltó (salida) queda como faltante', async () => {
+    const a = await j('POST', '/panel/ajuste', { num: '3', fecha: D0, campo: 'sal', hora: '17:10', motivo: 'Salió a las 17:10 según el encargado' }, tokAdm);
+    const l = (await j('GET', '/panel/ajustes', null, tokAdm)).body.ajustes.find(x => x.id === a.body.id); assert.equal(l.etiqueta, 'Salida (faltaba)'); assert.equal(l.accion, 'agregar'); assert.equal(l.original, null);
+    await j('POST', '/panel/ajuste/resolver', { id: a.body.id, accion: 'rechazar' }, tokAdm);
   });
 
   console.log('Reglas');

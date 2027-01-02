@@ -203,3 +203,6 @@ create table if not exists ajustes (
   resuelto_en timestamptz
 );
 create index if not exists ajustes_emp_fecha on ajustes (empresa_id, fecha);
+
+-- El ajuste puede corregir una marca concreta (marca_id) o agregar una que faltó (marca_id vacío)
+alter table ajustes add column if not exists marca_id uuid;

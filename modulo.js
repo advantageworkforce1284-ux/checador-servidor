@@ -15,6 +15,9 @@
   const CAMPOS = { ent: 'entrada', sc: 'salida a comida', rc: 'regreso de comida', sal: 'salida', inc: 'incidencia' };
   const chip = i => '<span class="m-chip ' + i.k + '" title="' + esc(i.l || '') + '">' + esc(i.t) + '</span>';
   const chipsDe = x => x.inc.length ? x.inc.map(chip).join(' ') : '<span class="m-chip ok">Sin incidencias</span>';
+  const NOMBRE_T = { ENTRADA: 'Entrada', SALIDA_COMIDA: 'Salida a comida', REGRESO_COMIDA: 'Regreso de comida', SALIDA: 'Salida' };
+  const CAMPO_T = { ENTRADA: 'ent', SALIDA_COMIDA: 'sc', REGRESO_COMIDA: 'rc', SALIDA: 'sal' };
+  const etiquetar = l => { const tot = {}, vis = {}; l.forEach(x => { tot[x.t] = (tot[x.t] || 0) + 1; }); return l.map(x => { vis[x.t] = (vis[x.t] || 0) + 1; return Object.assign({}, x, { txt: (tot[x.t] > 1 ? vis[x.t] + '.ª ' : '') + NOMBRE_T[x.t] }); }); };
   const SEMANALES = ['resumen', 'jornadas', 'semana', 'ajustes', 'descarga'];
 
   function montar(op) {
@@ -137,7 +140,8 @@
         '<dt class="tot">Tiempo efectivo</dt><dd class="tot">' + dur(x.efectivo) + '</dd><dt>Jornada ordinaria (' + x.tipo + ')</dt><dd>' + dur(x.jd) + '</dd><dt>Ordinarias registradas</dt><dd>' + dur(x.ord) + '</dd><dt>Extraordinarias</dt><dd>' + (x.extra ? dur(x.extra) : '0 min') + '</dd>';
       return '<div class="m-card">' + head + '<p class="m-sub">' + esc(x.puesto) + (x.curp ? ' · CURP ' + esc(x.curp) : '') + (x.prog != null ? ' · entrada programada ' + hhmm(x.prog) : '') + '</p>' +
         '<div class="m-grid m-two"><div><div class="m-legend"><span><i style="background:#0079c0"></i>Trabajo</span><span><i style="background:#c4cfd9"></i>Comida fuera</span><span><i style="background:#74d12e"></i>Comida dentro</span><span><i style="background:#e0894a"></i>Extra</span></div>' +
-        '<div style="margin:0 22px"><div class="m-tl">' + seg + '</div><div class="m-ticks">' + tk + '</div></div><p style="margin:12px 0 6px">' + chipsDe(x) + '</p>' + ajs +
+        '<div style="margin:0 22px"><div class="m-tl">' + seg + '</div><div class="m-ticks">' + tk + '</div></div><p style="margin:12px 0 6px">' + chipsDe(x) + '</p>' +
+        '<p class="m-note" style="margin:0 0 8px"><b>Marcas del día:</b> ' + etiquetar(x.marcas || []).map(k => esc(k.txt) + ' ' + hhmm(k.min) + (k.aj ? ' <span class="m-chip info">ajustada</span>' : '')).join(' · ') + '</p>' + ajs +
         '<p><button class="m-btn sm" data-ajustar="' + esc(x.num) + ',' + x.fecha + '">Registrar un ajuste</button></p></div><div><dl class="m-calc">' + filas + '</dl></div></div>' + mapa + '</div>';
     }
 
@@ -159,7 +163,7 @@
     async function rAjustes() {
       const [r, D] = await Promise.all([get('/ajustes'), datos()]); if (!r || !D) return;
       ST.pend = r.ajustes.filter(a => a.estado === 'pendiente').length; const nb = $('[data-t="ajustes"] .m-n'); nb.textContent = ST.pend; nb.hidden = !ST.pend;
-      const rows = r.ajustes.map(a => '<tr><td>' + corta(a.fecha) + '</td><td>' + esc(a.nombre) + '</td><td>' + CAMPOS[a.campo] + '</td><td>' + (a.campo === 'inc' ? '—' : a.original != null ? hhmm(a.original) : 'sin marca') + '</td><td><b>' + (a.campo === 'inc' ? esc(a.valor_txt) : hhmm(a.valor_min)) + '</b></td>' +
+      const rows = r.ajustes.map(a => '<tr><td>' + corta(a.fecha) + '</td><td>' + esc(a.nombre) + '</td><td>' + esc(a.etiqueta) + '</td><td>' + (a.campo === 'inc' ? '—' : a.original != null ? hhmm(a.original) : 'sin marca') + '</td><td><b>' + (a.campo === 'inc' ? esc(a.valor_txt) : hhmm(a.valor_min)) + '</b></td>' +
         '<td style="white-space:normal;min-width:240px">' + esc(a.motivo) + '</td><td>' + esc(String(a.por).replace(/ \((admin|supervisor|advantage)\)$/, '')) + '<br><small style="color:var(--muted)">' + esc(new Date(a.creado).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })) + '</small></td>' +
         '<td>' + (a.estado === 'aprobado' ? '<span class="m-chip ok">Aprobado</span>' : a.estado === 'rechazado' ? '<span class="m-chip bad">Rechazado</span>' : '<button class="m-btn sm" data-ap="' + a.id + '">Aprobar</button> <button class="m-btn sm" data-re="' + a.id + '">Rechazar</button> <span class="m-chip warn">Pendiente</span>') + '</td></tr>').join('');
       const pre = ST.pre || {}, lu = lunes(ST.fecha), hoy = hoyLocal();
@@ -168,10 +172,20 @@
         '<div class="m-card"><h2>Nuevo ajuste</h2><p class="m-sub">Se guarda como pendiente hasta que se apruebe.</p><div class="m-stack">' +
         '<label>Empleado<select id="n-e">' + D.personas.map(p => '<option value="' + esc(p.num) + '"' + (pre.num === p.num ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></label>' +
         '<label>Día<input type="date" id="n-d" value="' + (pre.fecha || (ST.fecha > hoy ? hoy : ST.fecha)) + '" max="' + hoy + '"></label>' +
-        '<label>Campo<select id="n-c"><option value="ent">Entrada</option><option value="sc">Salida a comida</option><option value="rc">Regreso de comida</option><option value="sal">Salida</option><option value="inc">Incidencia (falta justificada, permiso…)</option></select></label>' +
+        '<label>Marca a corregir<select id="n-c"><option>Cargando…</option></select></label>' +
         '<label id="n-hl">Hora correcta<input type="time" id="n-h" value="17:00"></label><label id="n-tl" hidden>Incidencia<input type="text" id="n-t" placeholder="Permiso con goce autorizado" maxlength="120"></label>' +
         '<label>Motivo (obligatorio)<input type="text" id="n-m" placeholder="Qué pasó y quién lo confirmó" maxlength="300"></label><button class="m-btn pri" id="n-go" type="button">Registrar ajuste</button></div></div></div>';
-      ST.pre = null;
+      ST.pre = null; cargarMarcas();
+    }
+    // Lista las marcas de esa persona ese día para elegir cuál corregir (o agregar una que faltó)
+    async function cargarMarcas() {
+      const sel = $('#n-c'); if (!sel) return; const num = $('#n-e').value, f = $('#n-d').value; if (!num || !f) return;
+      const r = await op.api('GET', base + '/marcas-dia?num=' + encodeURIComponent(num) + '&fecha=' + f); if (!$('#n-c')) return;
+      const marcas = r && r.ok ? r.marcas : [];
+      sel.innerHTML = (marcas.length ? '<optgroup label="Corregir la hora de una marca">' + marcas.map(k => '<option value="m:' + esc(k.id) + '">' + esc(k.etiqueta) + ' · ' + hhmm(k.min) + (k.min >= 1440 ? ' (día siguiente)' : '') + '</option>').join('') + '</optgroup>' : '') +
+        '<optgroup label="Agregar una marca que faltó">' + ['ENTRADA', 'SALIDA_COMIDA', 'REGRESO_COMIDA', 'SALIDA'].map(t => '<option value="n:' + t + '">' + NOMBRE_T[t] + '</option>').join('') + '</optgroup><optgroup label="Otro"><option value="inc">Incidencia (falta justificada, permiso…)</option></optgroup>';
+      if (!marcas.length) sel.value = 'n:ENTRADA';
+      const preset = marcas.length ? sel.value : 'n:ENTRADA'; const inc = preset === 'inc'; $('#n-hl').hidden = inc; $('#n-tl').hidden = !inc;
     }
 
     /* ---------- Descargar ---------- */
@@ -253,7 +267,8 @@
         const r = await op.api('POST', base + '/ajuste/resolver', { id: t.dataset.ap || t.dataset.re, accion: t.dataset.ap ? 'aprobar' : 'rechazar' });
         if (!r.ok) return toast(r.mensaje); toast(t.dataset.ap ? 'Ajuste aprobado.' : 'Ajuste rechazado.'); olvidar(); await rAjustes(); });
       if (t.id === 'n-go') return ejecuta(t, async () => {
-        const c = $('#n-c').value, body = { num: $('#n-e').value, fecha: $('#n-d').value, campo: c, motivo: $('#n-m').value, hora: $('#n-h').value, texto: $('#n-t').value };
+        const c = $('#n-c').value, body = { num: $('#n-e').value, fecha: $('#n-d').value, motivo: $('#n-m').value, hora: $('#n-h').value, texto: $('#n-t').value };
+        if (c.startsWith('m:')) body.marca_id = c.slice(2); else if (c.startsWith('n:')) body.campo = CAMPO_T[c.slice(2)]; else body.campo = 'inc';
         if (!body.motivo.trim()) { toast('Escribe el motivo del ajuste. Es obligatorio.'); $('#n-m').focus(); return; }
         const r = await op.api('POST', base + '/ajuste', body); if (!r.ok) return toast(r.mensaje); toast('Ajuste registrado como pendiente.'); olvidar(); await rAjustes(); });
       if (t.id === 'd-go') return ejecuta(t, async () => {
@@ -271,6 +286,7 @@
       else if (id === 'f-adj') { ST.useAdj = v.checked; mostrar(ST.tab); }
       else if (id === 'd-per') { ST.dPer = v.value; rDescarga(); } else if (id === 'd-emp') { ST.dEmp = v.value; } else if (id === 'd-des') { ST.dDes = v.value; rDescarga(); } else if (id === 'd-has') { ST.dHas = v.value; rDescarga(); }
       else if (id === 'n-c') { $('#n-hl').hidden = v.value === 'inc'; $('#n-tl').hidden = v.value !== 'inc'; }
+      else if (id === 'n-e' || id === 'n-d') cargarMarcas();
     });
     raiz.addEventListener('input', ev => { if (ev.target.id === 'f-q') { ST.q = ev.target.value; rJornadas(true); } });
     // El resumen del día se actualiza solo cada minuto

@@ -4,6 +4,8 @@ const SEM = { '2026': 48 * 60, '2027': 46 * 60 };
 const TOPE_DOBLES = 9 * 60, TOPE_TRIPLES = 4 * 60, EXTRA_DIA = 4 * 60, MAX_DIA = 12 * 60, EXTRA_DIAS = 4;
 const DEF = { anio: '2027', tipo: 'diurna', cMin: 30, cMax: 60, tol: 10 };
 const CAMPOS = { ent: 'entrada', sc: 'salida a comida', rc: 'regreso de comida', sal: 'salida', inc: 'incidencia' };
+const TIPO_DE = { ent: 'ENTRADA', sc: 'SALIDA_COMIDA', rc: 'REGRESO_COMIDA', sal: 'SALIDA' }, CAMPO_DE = { ENTRADA: 'ent', SALIDA_COMIDA: 'sc', REGRESO_COMIDA: 'rc', SALIDA: 'sal' };
+const ORD = n => n + '.ª';
 const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 const TEXTO_BITACORA = {
   ENTRADA_PANEL: 'Inició sesión', CLAVE_CAMBIADA: 'Cambió su contraseña', BLOQUEO_PANEL: 'Acceso bloqueado por intentos fallidos',
@@ -48,9 +50,17 @@ function reglasDe(emp) {
   return r;
 }
 
-// Modelo de un día a partir de las marcas: entrada, comida, salida e interrupciones (salió y volvió a entrar con permiso)
-function modeloDia(marcas, tz, fecha) {
-  const mm = marcas.map(m => ({ t: m.tipo, min: minDesde(m.ts, tz, fecha), m }));
+// Modelo de un día a partir de las marcas: entrada, comida, salida e interrupciones (salió y volvió a entrar con permiso).
+// Los ajustes aprobados corrigen la hora de una marca concreta (marca_id) o agregan una marca que faltó; la marca original no se toca.
+function modeloDia(marcas, tz, fecha, ajs) {
+  const mm = marcas.map(m => ({ id: m.id || null, t: m.tipo, min: minDesde(m.ts, tz, fecha), m }));
+  let ajustada = false;
+  (ajs || []).filter(a => a.estado === 'aprobado' && a.campo !== 'inc').forEach(a => {
+    ajustada = true;
+    const x = a.marca_id ? mm.find(k => k.id === a.marca_id) : null;
+    if (x) { x.min = a.valor_min; x.aj = true; } else mm.push({ id: null, t: TIPO_DE[a.campo], min: a.valor_min, m: { ts: null, bandera: '' }, aj: true });
+  });
+  mm.sort((p, q) => p.min - q.min);
   const ent = mm.find(x => x.t === 'ENTRADA'), scm = mm.find(x => x.t === 'SALIDA_COMIDA');
   const rcm = scm ? mm.find(x => x.t === 'REGRESO_COMIDA' && x.min >= scm.min) : null;
   const ultima = mm.length ? mm[mm.length - 1] : null;
@@ -63,22 +73,17 @@ function modeloDia(marcas, tz, fecha) {
   const e0 = marcas.find(m => m.tipo === 'ENTRADA');
   return {
     hay: mm.length > 0, ent: ent ? ent.min : null, sc: scm ? scm.min : null, rc: rcm ? rcm.min : null,
-    sal: ultima && ultima.t === 'SALIDA' ? ultima.min : null, ultimaTipo: ultima ? ultima.t : null, ultimoMs: ultima ? new Date(ultima.m.ts).getTime() : null,
+    sal: ultima && ultima.t === 'SALIDA' ? ultima.min : null, ultimaTipo: ultima ? ultima.t : null, ultimoMs: ultima && ultima.m.ts ? new Date(ultima.m.ts).getTime() : 0,
     inter, comidaTotal, banderas, dist: e0 && e0.dist_sede_m != null ? e0.dist_sede_m : null, fuera: marcas.some(m => m.fuera_de_zona === true),
-    lat: e0 ? e0.lat : null, lng: e0 ? e0.lng : null
+    lat: e0 ? e0.lat : null, lng: e0 ? e0.lng : null, ajustada, lista: mm
   };
 }
 
 function calcularDia(ctx, e, fecha, marcas, ajustes, usarAj) {
   const { reglas: c, tz, hoy, ahoraMs, maxMs, turnos, sedes, emp } = ctx;
-  const md = modeloDia(marcas, tz, fecha);
-  let { ent, sc, rc, sal } = md;
-  const aprob = ajustes.filter(a => a.estado === 'aprobado');
-  let ajustada = false, comidaAjustada = false;
-  if (usarAj) aprob.filter(a => a.campo !== 'inc').forEach(a => {
-    if (a.campo === 'ent') ent = a.valor_min; if (a.campo === 'sc') { sc = a.valor_min; comidaAjustada = true; }
-    if (a.campo === 'rc') { rc = a.valor_min; comidaAjustada = true; } if (a.campo === 'sal') sal = a.valor_min; ajustada = true;
-  });
+  const md = modeloDia(marcas, tz, fecha, usarAj ? ajustes : []);
+  const { ent, sc, rc, sal } = md;
+  const aprob = ajustes.filter(a => a.estado === 'aprobado'), ajustada = md.ajustada;
   const dentro = /dentro/.test(quitaAcentos(e.comida));
   const tipo = JD[quitaAcentos(e.tipo_jornada)] ? quitaAcentos(e.tipo_jornada) : c.tipo, jd = JD[tipo];
   const tnt = turnos[String(e.turno || '').toLowerCase()];
@@ -86,8 +91,8 @@ function calcularDia(ctx, e, fecha, marcas, ajustes, usarAj) {
   const sede = sedes[String(e.sede || '').toLowerCase()] || null;
   const o = {
     num: e.num, nombre: (e.nombre + ' ' + e.apellidos).trim(), puesto: e.puesto || '', curp: e.curp || '', fecha, prog, dentro, tipo, jd,
-    ent, sc, rc, sal, inc: [], ajustada, dist: md.dist, radio: sede && sede.radio_m ? sede.radio_m : emp.radio_m,
-    ajustes: ajustes.map(a => ({ id: a.id, campo: a.campo, valor_min: a.valor_min, valor_txt: a.valor_txt, estado: a.estado, motivo: a.motivo, por: a.por }))
+    ent, sc, rc, sal, inc: [], ajustada, marcas: md.lista.map(k => ({ t: k.t, min: k.min, aj: !!k.aj })), dist: md.dist, radio: sede && sede.radio_m ? sede.radio_m : emp.radio_m,
+    ajustes: ajustes.map(a => ({ id: a.id, campo: a.campo, marca_id: a.marca_id || null, valor_min: a.valor_min, valor_txt: a.valor_txt, estado: a.estado, motivo: a.motivo, por: a.por }))
   };
   if (md.lat != null && sede && sede.lat != null) {
     const dx = (md.lng - sede.lng) * Math.cos(sede.lat * Math.PI / 180), dy = md.lat - sede.lat; o.ang = Math.atan2(-dy, dx);
@@ -102,8 +107,8 @@ function calcularDia(ctx, e, fecha, marcas, ajustes, usarAj) {
   // ¿La jornada sigue abierta? Solo si es de hoy (o reciente) y no ha pasado el máximo de horas
   const abierta = md.hay && md.ultimaTipo !== 'SALIDA' && sal == null && ahoraMs - md.ultimoMs <= maxMs && fecha >= sumaDias(hoy, -1);
   o.en_curso = abierta;
-  o.comida = (sc != null && rc != null) ? rc - sc : (md.comidaTotal > 0 && !comidaAjustada ? md.comidaTotal : null);
-  if (comidaAjustada && sc != null && rc != null) o.comida = rc - sc;
+  // Si salió y volvió a entrar (con permiso) y comió en cada ciclo, se suman todas las comidas
+  o.comida = md.comidaTotal > 0 ? md.comidaTotal : null;
   o.interrupciones = md.inter;
   o.bruto = sal != null && ent != null ? sal - ent - md.inter : null;
   const tarde = prog != null && ent != null ? ent - prog : 0;
@@ -152,7 +157,7 @@ module.exports = function montar(ctx0) {
       [sc.empresa_id, sc.todos, sc.correo, num || null]);
     const nums = gente.map(g => g.num);
     const [{ rows: marcas }, { rows: ajs }, { rows: tn }, { rows: sd }, { rows: [t] }] = await Promise.all([
-      pool.query('select num, tipo, ts, jornada_fecha::text as fecha, dist_sede_m, fuera_de_zona, bandera, lat, lng from marcas where empresa_id = $1 and jornada_fecha between $2::date and $3::date and num = any($4) order by ts', [sc.empresa_id, desde, hasta, nums]),
+      pool.query('select id, num, tipo, ts, jornada_fecha::text as fecha, dist_sede_m, fuera_de_zona, bandera, lat, lng from marcas where empresa_id = $1 and jornada_fecha between $2::date and $3::date and num = any($4) order by ts', [sc.empresa_id, desde, hasta, nums]),
       pool.query('select *, fecha::text as fecha_t from ajustes where empresa_id = $1 and fecha between $2::date and $3::date and num = any($4) order by id', [sc.empresa_id, desde, hasta, nums]),
       pool.query('select nombre, entrada from turnos where empresa_id = $1', [sc.empresa_id]),
       pool.query('select nombre, lat, lng, radio_m from sedes where empresa_id = $1', [sc.empresa_id]),
@@ -221,19 +226,37 @@ module.exports = function montar(ctx0) {
   };
 
   /* ---------- Ajustes ---------- */
+  const SELMARCA = 'select id, tipo, ts, bandera, dist_sede_m, fuera_de_zona, lat, lng from marcas where empresa_id = $1 and num = $2 and jornada_fecha = $3 order by ts';
+  // Etiqueta de una marca dentro de su día: "Entrada", "2.ª Entrada"…
+  const NOMBRE = { ENTRADA: 'Entrada', SALIDA_COMIDA: 'Salida a comida', REGRESO_COMIDA: 'Regreso de comida', SALIDA: 'Salida' };
+  function etiquetar(lista) {
+    const tot = {}, vis = {}; lista.forEach(x => { tot[x.tipo] = (tot[x.tipo] || 0) + 1; });
+    return lista.map(x => { vis[x.tipo] = (vis[x.tipo] || 0) + 1; return { ...x, ord: vis[x.tipo], etiqueta: (tot[x.tipo] > 1 ? ORD(vis[x.tipo]) + ' ' : '') + NOMBRE[x.tipo] }; });
+  }
+
+  // Las marcas de una persona en un día, para elegir cuál corregir
+  H.marcasDia = async (req, res, sc) => {
+    const fecha = f2(req.query.fecha), e = await personaDelAlcance(sc, req.query.num);
+    if (!e || !fecha) return fallo(res, 404, 'No encontré a esa persona.');
+    const emp = await cargarEmpresa(pool, sc.empresa_id), { rows } = await pool.query(SELMARCA, [sc.empresa_id, e.num, fecha]);
+    res.json({ ok: true, marcas: etiquetar(rows.map(m => ({ id: m.id, tipo: m.tipo, min: minDesde(m.ts, emp.zona_horaria, fecha) }))) });
+  };
+
   H.ajustesLista = async (req, res, sc) => {
     const emp = await cargarEmpresa(pool, sc.empresa_id), tz = emp.zona_horaria;
     const { rows } = await pool.query(
       `select a.*, a.fecha::text as fecha_t, e.nombre, e.apellidos from ajustes a join empleados e on e.empresa_id = a.empresa_id and e.num = a.num
        where a.empresa_id = $1 and ($2::boolean or lower(e.supervisor) = $3) and a.fecha >= (now() at time zone $4)::date - 90 order by a.fecha desc, a.id desc limit 300`, [sc.empresa_id, sc.todos, sc.correo, tz]);
-    const out = [];
+    const dias = {}, out = [];
     for (const a of rows) {
-      let original = null;
+      let original = null, etiqueta = CAMPOS[a.campo].charAt(0).toUpperCase() + CAMPOS[a.campo].slice(1), accion = a.campo === 'inc' ? 'incidencia' : 'agregar';
       if (a.campo !== 'inc') {
-        const { rows: ms } = await pool.query('select tipo, ts, bandera, dist_sede_m, fuera_de_zona, lat, lng from marcas where empresa_id = $1 and num = $2 and jornada_fecha = $3 order by ts', [sc.empresa_id, a.num, a.fecha_t]);
-        original = modeloDia(ms, tz, a.fecha_t)[a.campo];
+        const k = a.num + '|' + a.fecha_t;
+        if (!dias[k]) { const { rows: ms } = await pool.query(SELMARCA, [sc.empresa_id, a.num, a.fecha_t]); dias[k] = etiquetar(ms.map(m => ({ id: m.id, tipo: m.tipo, min: minDesde(m.ts, tz, a.fecha_t) }))); }
+        const m = a.marca_id ? dias[k].find(x => x.id === a.marca_id) : null;
+        if (m) { original = m.min; etiqueta = m.etiqueta; accion = 'corregir'; } else etiqueta += ' (faltaba)';
       }
-      out.push({ id: a.id, num: a.num, nombre: (a.nombre + ' ' + a.apellidos).trim(), fecha: a.fecha_t, campo: a.campo, original, valor_min: a.valor_min, valor_txt: a.valor_txt, motivo: a.motivo, por: a.por, creado: a.creado, estado: a.estado, resuelto_por: a.resuelto_por, resuelto_en: a.resuelto_en });
+      out.push({ id: a.id, num: a.num, nombre: (a.nombre + ' ' + a.apellidos).trim(), fecha: a.fecha_t, campo: a.campo, etiqueta, accion, original, valor_min: a.valor_min, valor_txt: a.valor_txt, motivo: a.motivo, por: a.por, creado: a.creado, estado: a.estado, resuelto_por: a.resuelto_por, resuelto_en: a.resuelto_en });
     }
     res.json({ ok: true, ajustes: out });
   };
@@ -244,8 +267,7 @@ module.exports = function montar(ctx0) {
   }
 
   H.ajusteNuevo = async (req, res, sc) => {
-    const b = req.body || {}, fecha = f2(b.fecha), campo = String(b.campo || '');
-    if (!CAMPOS[campo]) return fallo(res, 400, 'Elige qué quieres ajustar.');
+    const b = req.body || {}, fecha = f2(b.fecha);
     const e = await personaDelAlcance(sc, b.num); if (!e) return fallo(res, 404, 'No encontré a esa persona en tu equipo.');
     if (!fecha) return fallo(res, 400, 'Elige el día.');
     const motivo = String(b.motivo || '').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -253,18 +275,26 @@ module.exports = function montar(ctx0) {
     const emp = await cargarEmpresa(pool, sc.empresa_id);
     const { rows: [t] } = await pool.query("select (now() at time zone $1)::date::text as hoy", [emp.zona_horaria]);
     if (fecha > t.hoy) return fallo(res, 400, 'No se puede ajustar un día que todavía no llega.');
+    const { rows: ms } = await pool.query(SELMARCA, [sc.empresa_id, e.num, fecha]);
+    let campo = String(b.campo || ''), marcaId = null, marca = null;
+    if (b.marca_id) {
+      marca = ms.find(m => m.id === String(b.marca_id));
+      if (!marca) return fallo(res, 404, 'Esa marca no es de esa persona en ese día.');
+      marcaId = marca.id; campo = CAMPO_DE[marca.tipo];
+    }
+    if (!CAMPOS[campo]) return fallo(res, 400, 'Elige qué quieres ajustar.');
     let valor = null, txt = null;
     if (campo === 'inc') { txt = String(b.texto || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!txt) return fallo(res, 400, 'Escribe la incidencia (por ejemplo: Permiso con goce autorizado).'); }
     else {
       valor = horaAMin(b.hora); if (valor == null) return fallo(res, 400, 'Escribe la hora correcta (por ejemplo 17:05).');
-      if (campo !== 'ent') { // si la jornada cruza la medianoche, la hora cae al día siguiente
-        const { rows: ms } = await pool.query('select tipo, ts, bandera, dist_sede_m, fuera_de_zona, lat, lng from marcas where empresa_id = $1 and num = $2 and jornada_fecha = $3 order by ts', [sc.empresa_id, e.num, fecha]);
-        const md = modeloDia(ms, emp.zona_horaria, fecha), base = md.ent != null ? md.ent : null;
-        if (base != null && valor < base) valor += 1440;
-      }
+      // Si la jornada cruza la medianoche, la hora cae al día siguiente
+      const primera = ms.length ? minDesde(ms[0].ts, emp.zona_horaria, fecha) : null, esPrimera = marca && ms[0].id === marca.id;
+      if (campo !== 'ent' && !esPrimera && primera != null && valor < primera) valor += 1440;
+      if (marca && campo === 'ent' && !esPrimera && primera != null && valor < primera) valor += 1440;
     }
-    const { rows: [n] } = await pool.query('insert into ajustes (empresa_id, num, fecha, campo, valor_min, valor_txt, motivo, por) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id', [sc.empresa_id, e.num, fecha, campo, valor, txt, motivo, sc.actor]);
-    await log(pool, sc.empresa_id, 'AJUSTE_REGISTRADO', e.num + ' ' + fecha + ' ' + CAMPOS[campo] + ' ' + (campo === 'inc' ? txt : hhmm(valor)) + ': ' + motivo, sc.actor);
+    const { rows: [n] } = await pool.query('insert into ajustes (empresa_id, num, fecha, campo, marca_id, valor_min, valor_txt, motivo, por) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id', [sc.empresa_id, e.num, fecha, campo, marcaId, valor, txt, motivo, sc.actor]);
+    const que = marca ? etiquetar(ms.map(m => ({ id: m.id, tipo: m.tipo }))).find(x => x.id === marca.id).etiqueta.toLowerCase() : CAMPOS[campo] + ' (faltaba)';
+    await log(pool, sc.empresa_id, 'AJUSTE_REGISTRADO', e.num + ' ' + fecha + ' ' + que + ' ' + (campo === 'inc' ? txt : hhmm(valor)) + ': ' + motivo, sc.actor);
     res.json({ ok: true, id: n.id });
   };
 
