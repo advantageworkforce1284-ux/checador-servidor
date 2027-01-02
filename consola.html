@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Consola Advantage</title>
+<style>
+:root{--az:#0079C0;--az2:#0B3356;--fondo:#F3F6F9;--borde:#D5DEE7;--ok:#1B7F3B;--mal:#B3261E;--aviso:#8A5A00;--texto:#1B2733}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--az2);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+header b{font-size:19px;letter-spacing:.2px}
+header .quien{font-size:14px;opacity:.9;display:flex;align-items:center;gap:12px}
+main{max-width:900px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:26px;margin:6px 0 4px}
+h2{font-size:20px;margin:0 0 8px}
+p.sub{margin:0 0 18px;color:#4a5b6b}
+.tarjeta{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:20px;margin:0 0 16px}
+.tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+button,.boton{font:inherit;cursor:pointer;border-radius:12px;border:2px solid var(--az);background:#fff;color:var(--az);padding:14px 20px;min-height:54px;font-weight:600;text-align:center;text-decoration:none;display:inline-block}
+button.principal,.boton.principal{background:var(--az);color:#fff}
+button.peligro{border-color:var(--mal);color:var(--mal)}
+button.chico{min-height:40px;padding:8px 14px;font-size:15px;border-radius:10px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.grande{width:100%;text-align:left;padding:22px;min-height:120px;background:#fff;border:1px solid var(--borde);color:var(--texto);font-weight:400;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+button.grande:hover{border-color:var(--az)}
+button.grande .icono{font-size:32px;display:block;margin-bottom:6px}
+button.grande b{display:block;font-size:19px;color:var(--az2)}
+button.grande span.t{color:#4a5b6b;font-size:15px}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=email],input[type=password],input[type=number],select{font:inherit;width:100%;padding:13px 14px;border:2px solid var(--borde);border-radius:10px;background:#fff}
+input:focus,select:focus{outline:none;border-color:var(--az)}
+.fila{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.error{background:#FDECEA;border:1px solid #F3B7B2;color:var(--mal);padding:12px 14px;border-radius:10px;margin:12px 0}
+.bien{background:#E8F5EC;border:1px solid #A9D8B8;color:var(--ok);padding:12px 14px;border-radius:10px;margin:12px 0}
+.amarillo{background:#FFF6DB;border:1px solid #F0D98A;color:var(--aviso);padding:12px 14px;border-radius:10px;margin:12px 0}
+.info{background:#E9F3FB;border:1px solid #B9D9F0;color:var(--az2);padding:12px 14px;border-radius:10px;margin:12px 0}
+.pasos{display:flex;gap:8px;margin:0 0 16px;font-size:14px}
+.pasos span{flex:1;padding:8px 10px;border-radius:999px;background:#E3EAF1;text-align:center;color:#4a5b6b}
+.pasos span.act{background:var(--az);color:#fff;font-weight:700}
+.pasos span.hecho{background:#CFE8D6;color:var(--ok)}
+.soltar{border:3px dashed var(--az);border-radius:16px;padding:38px 16px;text-align:center;background:#F8FBFE;cursor:pointer}
+.soltar.sobre{background:#E4F1FB}
+.soltar b{font-size:20px;display:block;margin-bottom:6px;color:var(--az2)}
+.numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.num{background:#F3F6F9;border-radius:12px;padding:12px;text-align:center}
+.num b{display:block;font-size:28px;color:var(--az2);line-height:1.1}
+.num.rojo b{color:var(--mal)}
+.num span{font-size:14px;color:#4a5b6b}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--borde);vertical-align:middle}
+th{font-size:14px;color:#4a5b6b}
+.clave{font:700 20px/1 ui-monospace,Consolas,monospace;letter-spacing:1px;background:#FFF6DB;padding:6px 10px;border-radius:8px;display:inline-block}
+.pin{font:700 30px/1 ui-monospace,Consolas,monospace;letter-spacing:4px}
+.lista{margin:8px 0;padding-left:20px}
+.lista li{margin:4px 0}
+.insignia{display:inline-block;font-size:13px;padding:2px 10px;border-radius:999px;background:#E3EAF1;color:#34495e;margin-left:6px}
+.insignia.p{background:#FFF0C2;color:var(--aviso)}
+.enlace{word-break:break-all;background:#F3F6F9;border-radius:10px;padding:10px 12px;font-family:ui-monospace,Consolas,monospace;font-size:15px}
+.qr{width:220px;height:220px;margin:8px 0}
+.qr svg{width:100%;height:100%}
+.velo{position:fixed;inset:0;background:rgba(11,51,86,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.velo[hidden]{display:none}
+.modal{background:#fff;border-radius:16px;max-width:520px;width:100%;padding:24px}
+.modal h2{margin-top:0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:#1B2733;color:#fff;padding:12px 20px;border-radius:999px;z-index:60;max-width:92vw}
+.toast[hidden]{display:none}
+a.volver{display:inline-block;margin:0 0 10px;color:var(--az);font-weight:600;cursor:pointer;text-decoration:none}
+.chico-t{font-size:14px;color:#4a5b6b}
+[hidden]{display:none!important}
+#imprimir{display:none}
+@media print{body>*{display:none!important}#imprimir{display:block!important;padding:20px;color:#000;background:#fff}#imprimir table{font-size:14pt}#imprimir .clave{background:none;border:1px solid #000}}
+</style>
+</head>
+<body>
+<header>
+  <b>Consola Advantage</b>
+  <div class="quien" id="quien" hidden><span id="quien-n"></span><button class="chico" id="b-salir" style="background:transparent;border-color:#fff;color:#fff">Salir</button></div>
+</header>
+<main>
+
+<!-- ENTRAR -->
+<section class="vista" id="v-login">
+  <div class="tarjeta" style="max-width:460px;margin:30px auto">
+    <h1>Entrar</h1>
+    <p class="sub">Solo para personal de Advantage.</p>
+    <div id="login-err" class="error" hidden></div>
+    <label for="l-correo">Tu correo</label>
+    <input id="l-correo" type="email" autocomplete="username" inputmode="email">
+    <label for="l-clave">Tu contraseña</label>
+    <input id="l-clave" type="password" autocomplete="current-password">
+    <div class="fila"><button class="principal" id="b-entrar" style="width:100%">Entrar</button></div>
+  </div>
+</section>
+
+<!-- ELEGIR CONTRASEÑA NUEVA -->
+<section class="vista" id="v-cambiar" hidden>
+  <div class="tarjeta" style="max-width:460px;margin:30px auto">
+    <h1>Elige tu contraseña</h1>
+    <p class="sub">Es tu primera vez (o te restablecieron el acceso). Escribe una contraseña nueva que solo tú conozcas.</p>
+    <div id="cam-err" class="error" hidden></div>
+    <label for="c-actual">Contraseña temporal que te dieron</label>
+    <input id="c-actual" type="password" autocomplete="current-password">
+    <label for="c-nueva">Contraseña nueva (mínimo 8, con letras y números)</label>
+    <input id="c-nueva" type="password" autocomplete="new-password">
+    <label for="c-rep">Escríbela otra vez</label>
+    <input id="c-rep" type="password" autocomplete="new-password">
+    <div class="fila"><button class="principal" id="b-cambiar" style="width:100%">Guardar y continuar</button></div>
+  </div>
+</section>
+
+<!-- INICIO -->
+<section class="vista" id="v-inicio" hidden>
+  <div id="estado" class="tarjeta" hidden></div>
+  <h1>¿Qué necesitas hacer?</h1>
+  <p class="sub">Elige una opción.</p>
+  <div class="tarjetas">
+    <button class="grande" id="i-nueva"><span class="icono">➕</span><b>Nueva empresa</b><span class="t">Sube el Excel de la empresa y se crea todo.</span></button>
+    <button class="grande" id="i-lista"><span class="icono">🏢</span><b>Mis empresas</b><span class="t">Ver empresas, agregar o corregir personas, restablecer accesos y PIN.</span></button>
+    <button class="grande" id="i-plantilla"><span class="icono">📄</span><b>Descargar la plantilla</b><span class="t">El Excel en blanco para mandar a la empresa.</span></button>
+  </div>
+</section>
+
+<!-- SUBIR EXCEL -->
+<section class="vista" id="v-subir" hidden>
+  <a class="volver" data-ir="inicio">← Volver al inicio</a>
+  <h1 id="s-titulo">Nueva empresa</h1>
+  <div class="pasos"><span class="act">1. Subir el Excel</span><span>2. Revisar</span><span>3. Listo</span></div>
+  <div class="tarjeta">
+    <h2>Sube el Excel que llenó la empresa</h2>
+    <p class="sub" id="s-sub">Arrastra el archivo aquí o toca el recuadro.</p>
+    <div class="soltar" id="soltar" tabindex="0" role="button"><b>📂 Toca aquí para elegir el archivo</b><span>o arrástralo hasta este recuadro</span></div>
+    <input id="archivo" type="file" accept=".xlsx" hidden>
+    <div id="s-err" class="error" hidden></div>
+    <p class="chico-t">¿No tienes la plantilla? <a href="#" id="s-plantilla">Descárgala aquí</a>.</p>
+  </div>
+</section>
+
+<!-- REVISIÓN -->
+<section class="vista" id="v-revision" hidden>
+  <a class="volver" id="r-volver">← Subir otro archivo</a>
+  <h1 id="r-titulo">Revisa antes de crear</h1>
+  <div class="pasos"><span class="hecho">1. Subir el Excel</span><span class="act">2. Revisar</span><span>3. Listo</span></div>
+  <div id="r-cuerpo"></div>
+</section>
+
+<!-- LISTO -->
+<section class="vista" id="v-listo" hidden>
+  <div id="l-cuerpo"></div>
+</section>
+
+<!-- EMPRESAS -->
+<section class="vista" id="v-empresas" hidden>
+  <a class="volver" data-ir="inicio">← Volver al inicio</a>
+  <h1>Mis empresas</h1>
+  <input id="e-buscar" type="text" placeholder="Buscar por nombre o código" style="margin:8px 0 16px">
+  <div id="e-lista"></div>
+</section>
+
+<!-- DETALLE DE EMPRESA -->
+<section class="vista" id="v-detalle" hidden>
+  <a class="volver" id="d-volver">← Volver a las empresas</a>
+  <div id="d-cuerpo"></div>
+</section>
+
+</main>
+
+<div class="velo" id="velo" hidden><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast" hidden></div>
+<div id="imprimir"></div>
+
+<script>
+const PANEL_DISPONIBLE = false; // cuando exista la pantalla del panel se pone en true
+const $ = s => document.querySelector(s);
+const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let token = null, yo = null, ultimo = { archivo: null, codigo: '', fijo: null };
+try { token = sessionStorage.getItem('adv_tok'); } catch (e) {}
+
+function vista(id) { document.querySelectorAll('section.vista').forEach(x => x.hidden = x.id !== 'v-' + id); window.scrollTo(0, 0); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
+function mostrarErr(sel, m) { const e = $(sel); e.textContent = m; e.hidden = !m; }
+
+/* ---- Conexión con el servidor ---- */
+async function api(metodo, ruta, cuerpo) {
+  let r;
+  try { r = await fetch(ruta, { method: metodo, headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: cuerpo ? JSON.stringify(cuerpo) : undefined }); }
+  catch (e) { throw new Error('No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.'); }
+  let j; try { j = await r.json(); } catch (e) { j = { ok: false, mensaje: 'El servidor respondió algo inesperado. Inténtalo de nuevo.' }; }
+  if (r.status === 401 && j.codigo === 'SESION') { cerrarLocal(j.mensaje); throw new Error('SESION'); }
+  if (r.status === 403 && j.codigo === 'CAMBIAR_CLAVE') { vista('cambiar'); throw new Error('SESION'); }
+  return j;
+}
+// Ejecuta una acción con el botón desactivado y muestra cualquier error en español
+async function haz(btn, f) {
+  const t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Un momento…'; }
+  try { return await f(); }
+  catch (e) { if (e.message !== 'SESION') toast(e.message || 'Ocurrió un error. Inténtalo de nuevo.'); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = t; } }
+}
+
+/* ---- Sesión ---- */
+function cerrarLocal(msg) {
+  token = null; yo = null; try { sessionStorage.removeItem('adv_tok'); } catch (e) {}
+  $('#quien').hidden = true; vista('login'); mostrarErr('#login-err', msg || '');
+}
+let idle; function reiniciarReloj() { clearTimeout(idle); if (token) idle = setTimeout(() => cerrarLocal('Tu sesión se cerró por inactividad.'), 30 * 60000); }
+['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, reiniciarReloj, { passive: true }));
+
+async function arrancar() {
+  if (!token) return vista('login');
+  try {
+    const r = await api('GET', '/panel/yo');
+    if (!r.ok || r.usuario.rol !== 'advantage') return cerrarLocal('');
+    yo = r.usuario; entrado();
+  } catch (e) { if (e.message !== 'SESION') vista('login'); }
+}
+function entrado() {
+  $('#quien').hidden = false; $('#quien-n').textContent = yo.nombre || yo.correo; reiniciarReloj();
+  if (yo.debe_cambiar) vista('cambiar'); else { vista('inicio'); cargarEstado(); }
+}
+$('#b-entrar').onclick = () => haz($('#b-entrar'), async () => {
+  mostrarErr('#login-err', '');
+  const r = await api('POST', '/panel/login', { empresa: 'ADVANTAGE', correo: $('#l-correo').value, clave: $('#l-clave').value });
+  if (!r.ok) return mostrarErr('#login-err', r.mensaje || 'No se pudo entrar.');
+  if (r.usuario.rol !== 'advantage') { token = r.token; await api('POST', '/panel/salir'); token = null; return mostrarErr('#login-err', 'Esta consola es solo para personal de Advantage.'); }
+  token = r.token; try { sessionStorage.setItem('adv_tok', token); } catch (e) {}
+  yo = r.usuario; $('#l-clave').value = ''; entrado();
+});
+$('#l-clave').addEventListener('keydown', e => { if (e.key === 'Enter') $('#b-entrar').click(); });
+$('#b-cambiar').onclick = () => haz($('#b-cambiar'), async () => {
+  mostrarErr('#cam-err', '');
+  if ($('#c-nueva').value !== $('#c-rep').value) return mostrarErr('#cam-err', 'Las dos contraseñas nuevas no coinciden.');
+  const r = await api('POST', '/panel/cambiar-clave', { actual: $('#c-actual').value, nueva: $('#c-nueva').value });
+  if (!r.ok) return mostrarErr('#cam-err', r.mensaje);
+  yo.debe_cambiar = false; ['#c-actual', '#c-nueva', '#c-rep'].forEach(s => $(s).value = ''); toast('Contraseña guardada.'); vista('inicio'); cargarEstado();
+});
+$('#b-salir').onclick = async () => { try { await api('POST', '/panel/salir'); } catch (e) {} cerrarLocal(''); };
+document.querySelectorAll('[data-ir]').forEach(a => a.onclick = () => { vista(a.dataset.ir); if (a.dataset.ir === 'inicio') cargarEstado(); });
+
+/* ---- Ventanas de confirmación ---- */
+function preguntar({ titulo, texto, si = 'Sí, continuar', no = 'Cancelar', escribir = null, peligro = false }) {
+  return new Promise(res => {
+    $('#modal').innerHTML = '<h2>' + esc(titulo) + '</h2><div>' + texto + '</div>' +
+      (escribir ? '<label for="m-txt">Para confirmar, escribe <b>' + esc(escribir) + '</b></label><input id="m-txt" type="text" autocomplete="off">' : '') +
+      '<div class="fila"><button id="m-si" class="principal ' + (peligro ? 'peligro' : '') + '"' + (escribir ? ' disabled' : '') + '>' + esc(si) + '</button><button id="m-no">' + esc(no) + '</button></div>';
+    $('#velo').hidden = false;
+    const fin = v => { $('#velo').hidden = true; res(v); };
+    $('#m-si').onclick = () => fin(true); $('#m-no').onclick = () => fin(false);
+    if (escribir) $('#m-txt').oninput = e => $('#m-si').disabled = e.target.value.trim().toUpperCase() !== String(escribir).toUpperCase();
+  });
+}
+function avisoModal(titulo, html, boton = 'Entendido') {
+  return new Promise(res => {
+    $('#modal').innerHTML = '<h2>' + esc(titulo) + '</h2><div>' + html + '</div><div class="fila"><button id="m-ok" class="principal">' + esc(boton) + '</button></div>';
+    $('#velo').hidden = false; $('#m-ok').onclick = () => { $('#velo').hidden = true; res(); };
+  });
+}
+
+/* ---- Copiar e imprimir ---- */
+async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); }
+  catch (e) { const t = document.createElement('textarea'); t.value = texto; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (x) {} t.remove(); }
+  toast('Copiado.');
+}
+function imprimir(html) { $('#imprimir').innerHTML = html; window.print(); }
+function enlazarCopiar(raiz) { raiz.querySelectorAll('[data-copiar]').forEach(b => b.onclick = () => copiar(b.dataset.copiar)); }
+
+/* ---- Uso del servidor ---- */
+async function cargarEstado() {
+  const c = $('#estado');
+  try {
+    const r = await api('GET', '/consola/estado'); if (!r.ok) return;
+    const col = { verde: '#1B7F3B', amarillo: '#B8860B', rojo: '#B3261E' };
+    const msg = { verde: 'El servidor va bien.', amarillo: 'Conviene ir preparando más capacidad.', rojo: 'Hay que aumentar la capacidad pronto.' }[r.general];
+    c.className = 'tarjeta ' + (r.general === 'rojo' ? 'error' : r.general === 'amarillo' ? 'amarillo' : '');
+    c.innerHTML = '<h2 style="margin-bottom:2px">Uso del servidor: <span style="color:' + col[r.general] + '">' + esc(msg) + '</span></h2>' +
+      r.medidas.map(x => '<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:15px"><span>' + esc(x.nombre) + '</span><b>' + x.uso + '%</b></div><div style="background:#E3EAF1;border-radius:99px;height:12px;overflow:hidden"><div style="height:12px;width:' + Math.min(100, x.uso) + '%;background:' + col[x.nivel] + '"></div></div><span class="chico-t">' + esc(x.detalle) + '</span></div>').join('') +
+      '<p class="chico-t" style="margin:8px 0 0">' + r.marcas_total + ' marcas guardadas (' + r.marcas_semana + ' en la última semana)' + (r.dias_para_llenar_disco !== null ? ' · al ritmo actual el almacenamiento alcanzaría para unos ' + r.dias_para_llenar_disco + ' días' : '') + '.</p>' +
+      (r.general !== 'verde' ? '<p style="margin:10px 0 0">Avísale a quien te apoya con el servidor: hay que subir el plan en Render (Settings → Instance Type o el almacenamiento de la base).</p>' : '');
+    c.hidden = false;
+  } catch (e) { c.hidden = true; }
+}
+
+/* ---- Inicio ---- */
+$('#i-nueva').onclick = () => irSubir(null);
+$('#i-lista').onclick = () => cargarEmpresas();
+async function bajarPlantilla(ev) {
+  if (ev) ev.preventDefault();
+  try {
+    const r = await fetch('/consola/plantilla', { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) throw new Error('No se pudo descargar la plantilla.');
+    const b = await r.blob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'plantilla-alta-empresa.xlsx'; a.click(); URL.revokeObjectURL(a.href);
+  } catch (e) { toast(e.message); }
+}
+$('#i-plantilla').onclick = bajarPlantilla; $('#s-plantilla').onclick = bajarPlantilla;
+
+/* ---- Subir el Excel ---- */
+function irSubir(codigoFijo, nombre) {
+  ultimo = { archivo: null, codigo: '', fijo: codigoFijo };
+  $('#s-titulo').textContent = codigoFijo ? 'Agregar o corregir personas de ' + nombre : 'Nueva empresa';
+  $('#s-sub').textContent = codigoFijo ? 'Sube el Excel actualizado. A quien ya existe se le corrigen los datos y a quien es nuevo se le agrega. Nadie se borra.' : 'Arrastra el archivo aquí o toca el recuadro.';
+  mostrarErr('#s-err', ''); $('#archivo').value = ''; vista('subir');
+}
+const zona = $('#soltar');
+zona.onclick = () => $('#archivo').click();
+zona.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') $('#archivo').click(); };
+zona.ondragover = e => { e.preventDefault(); zona.classList.add('sobre'); };
+zona.ondragleave = () => zona.classList.remove('sobre');
+zona.ondrop = e => { e.preventDefault(); zona.classList.remove('sobre'); if (e.dataTransfer.files[0]) leerArchivo(e.dataTransfer.files[0]); };
+$('#archivo').onchange = e => { if (e.target.files[0]) leerArchivo(e.target.files[0]); };
+function leerArchivo(f) {
+  mostrarErr('#s-err', '');
+  if (!/\.xlsx$/i.test(f.name)) return mostrarErr('#s-err', 'El archivo debe ser de Excel (termina en .xlsx). Si es otro tipo, ábrelo en Excel y guárdalo como "Libro de Excel".');
+  if (f.size > 6 * 1024 * 1024) return mostrarErr('#s-err', 'El archivo es demasiado grande.');
+  const fr = new FileReader();
+  fr.onload = () => { ultimo.archivo = String(fr.result).split(',')[1]; ultimo.nombreArchivo = f.name; revisar(ultimo.fijo || ''); };
+  fr.onerror = () => mostrarErr('#s-err', 'No pude leer el archivo.');
+  fr.readAsDataURL(f);
+}
+
+/* ---- Revisión ---- */
+let rev = null;
+async function revisar(codigo) {
+  zona.style.opacity = .5;
+  try {
+    const r = await api('POST', '/consola/revisar', { archivo: ultimo.archivo, codigo });
+    rev = r; pintarRevision(r);
+  } catch (e) { if (e.message !== 'SESION') mostrarErr('#s-err', e.message); }
+  finally { zona.style.opacity = 1; }
+}
+$('#r-volver').onclick = () => vista('subir');
+const lineaError = e => '<li><b>' + esc(e.hoja) + (e.fila ? ' · fila ' + e.fila : '') + ':</b> ' + esc(e.mensaje) + '</li>';
+
+function pintarRevision(r) {
+  const c = $('#r-cuerpo');
+  if (!r.ok || r.bloqueado) {
+    const lista = (r.errores_globales || r.errores || []);
+    c.innerHTML = '<div class="tarjeta"><div class="error"><b>Todavía no se puede crear la empresa.</b> Corrige esto en el Excel y vuélvelo a subir:</div><ul class="lista">' + lista.map(lineaError).join('') + '</ul>' +
+      ((r.errores_filas || []).length ? '<p class="chico-t">Además hay ' + r.errores_filas.length + ' fila(s) con problemas; las verás cuando arregles lo anterior.</p>' : '') +
+      '<div class="fila"><button class="principal" id="r-otro">Subir otro archivo</button></div></div>';
+    $('#r-otro').onclick = () => vista('subir'); vista('revision'); return;
+  }
+  const k = r.conteos, hayProb = r.errores_filas.length > 0;
+  let h = '<div class="tarjeta"><h2>' + esc(r.empresa.nombre) + (r.existe ? '<span class="insignia">ya existe</span>' : '<span class="insignia">nueva</span>') + '</h2>' +
+    '<p class="chico-t" style="margin:0">Zona horaria: ' + esc(r.empresa.zona_horaria) + ' · ' + (r.empresa.mide_distancia ? 'Mide la distancia a la sede' : 'No mide la distancia a la sede') + '</p>' +
+    '<div class="numeros">' +
+    '<div class="num"><b>' + k.empleados_listos + '</b><span>empleados listos</span></div>' +
+    (k.empleados_con_problemas ? '<div class="num rojo"><b>' + k.empleados_con_problemas + '</b><span>con problemas</span></div>' : '') +
+    '<div class="num"><b>' + k.administradores + '</b><span>administradores</span></div>' +
+    '<div class="num"><b>' + k.supervisores + '</b><span>supervisores de equipo</span></div>' +
+    '<div class="num"><b>' + k.sedes + '</b><span>sedes</span></div>' +
+    '<div class="num"><b>' + k.turnos + '</b><span>turnos</span></div></div>' +
+    (r.existe ? '<div class="amarillo"><b>Esta empresa ya existe.</b> Se actualizarán sus datos, se agregarán <b>' + k.nuevos + '</b> persona(s) nueva(s), se corregirán <b>' + k.con_cambios + '</b> y <b>' + k.sin_cambios + '</b> quedan igual. Nadie se borra.</div>' : '') +
+    '<label for="r-codigo">Código de la empresa <span class="chico-t">(es lo que va en el enlace de los empleados)</span></label><div class="fila" style="margin-top:0"><input id="r-codigo" type="text" value="' + esc(r.codigo) + '" maxlength="12" style="max-width:220px;text-transform:uppercase"><button class="chico" id="r-recodigo">Usar este código</button></div>' +
+    (r.existe ? '' : '<label style="display:flex;gap:10px;align-items:center;font-weight:400;margin-top:16px"><input type="checkbox" id="r-prueba" style="width:22px;height:22px"> Es una empresa de pruebas</label>') + '</div>';
+
+  if (hayProb) {
+    h += '<div class="tarjeta"><div class="error"><b>Hay ' + r.errores_filas.length + ' problema(s) en el Excel.</b> Lo mejor es corregirlos y volver a subir el archivo.</div><ul class="lista">' +
+      r.errores_filas.slice(0, 30).map(lineaError).join('') + (r.errores_filas.length > 30 ? '<li>…y ' + (r.errores_filas.length - 30) + ' más.</li>' : '') + '</ul>' +
+      '<div class="fila"><button class="principal" id="r-otro2">Corregir y subir otra vez</button></div>' +
+      '<label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:18px"><input type="checkbox" id="r-omitir" style="width:22px;height:22px;margin-top:2px"> <span>Prefiero crear la empresa <b>sin esas filas</b>. Las demás sí se cargan; las omitidas se pueden subir después con otro Excel.</span></label></div>';
+  }
+  if (r.existe && r.cambios.length) {
+    h += '<div class="tarjeta"><h2>Correcciones que se van a aplicar</h2><p class="chico-t">Cada cambio queda guardado en la bitácora con el valor anterior.</p><ul class="lista">' +
+      r.cambios.map(x => '<li><b>' + esc(x.num) + ' · ' + esc(x.nombre) + ':</b> ' + x.cambios.map(d => esc(d.campo) + ' «' + esc(d.antes) + '» → «' + esc(d.despues) + '»').join('; ') + '</li>').join('') + (k.con_cambios > r.cambios.length ? '<li>…y ' + (k.con_cambios - r.cambios.length) + ' más.</li>' : '') + '</ul></div>';
+  }
+  if (r.avisos.length) {
+    h += '<div class="tarjeta"><div class="amarillo"><b>Avisos</b> (no impiden crear la empresa, pero conviene revisarlos):</div><ul class="lista">' + r.avisos.slice(0, 25).map(lineaError).join('') + (r.avisos.length > 25 ? '<li>…y ' + (r.avisos.length - 25) + ' más.</li>' : '') + '</ul></div>';
+  }
+  h += '<div class="tarjeta"><div class="info">Los empleados se crean <b>sin PIN</b>. El administrador o el supervisor de cada empresa los genera desde su panel. Las personas del panel reciben una contraseña temporal que verás en la siguiente pantalla, <b>una sola vez</b>.</div>' +
+    '<div class="fila"><button class="principal" id="r-crear">' + (r.existe ? 'Guardar los cambios' : 'Crear la empresa') + '</button><button id="r-cancelar">Cancelar</button></div></div>';
+  c.innerHTML = h;
+  const crear = $('#r-crear'), omitir = $('#r-omitir');
+  const refrescar = () => { crear.disabled = hayProb && !omitir.checked; };
+  if (hayProb) { omitir.onchange = refrescar; refrescar(); $('#r-otro2').onclick = () => vista('subir'); }
+  $('#r-recodigo').onclick = () => revisar($('#r-codigo').value.trim().toUpperCase());
+  $('#r-cancelar').onclick = () => vista('inicio');
+  crear.onclick = async () => {
+    const ok = await preguntar({
+      titulo: r.existe ? '¿Guardar los cambios?' : '¿Crear la empresa?',
+      texto: '<p>Empresa: <b>' + esc(r.empresa.nombre) + '</b> (código <b>' + esc($('#r-codigo').value.toUpperCase()) + '</b>)</p><ul class="lista"><li>' + k.nuevos + ' persona(s) nueva(s)</li>' + (k.con_cambios ? '<li>' + k.con_cambios + ' corrección(es)</li>' : '') + '<li>' + (k.administradores + k.supervisores) + ' persona(s) con acceso al panel</li>' + (hayProb ? '<li>Se omiten ' + k.empleados_con_problemas + ' fila(s) con problemas</li>' : '') + '</ul>',
+      si: r.existe ? 'Guardar' : 'Crear empresa'
+    });
+    if (!ok) return;
+    await haz(crear, async () => {
+      const codigo = $('#r-codigo').value.trim().toUpperCase();
+      if (codigo !== r.codigo) { toast('Cambiaste el código: toca "Usar este código" primero.'); return; }
+      const x = await api('POST', '/consola/aplicar', { archivo: ultimo.archivo, codigo, es_prueba: !!($('#r-prueba') && $('#r-prueba').checked), omitir: !!(omitir && omitir.checked) });
+      if (!x.ok) return avisoModal('No se pudo guardar', '<p>' + esc(x.mensaje) + '</p>');
+      pintarListo(x);
+    });
+  };
+  vista('revision');
+}
+
+/* ---- Listo ---- */
+function tablaAccesos(accesos) {
+  return '<table><tr><th>Persona</th><th>Nivel</th><th>Contraseña temporal</th><th></th></tr>' + accesos.map(a =>
+    '<tr><td><b>' + esc(a.nombre) + '</b><br><span class="chico-t">' + esc(a.correo) + '</span></td><td>' + (a.rol === 'admin' ? 'Administrador' : 'Supervisor de equipo') + '</td>' +
+    '<td>' + (a.clave ? '<span class="clave">' + esc(a.clave) + '</span>' : '<span class="chico-t">Ya tenía acceso; no cambió</span>') + '</td>' +
+    '<td>' + (a.clave ? '<button class="chico" data-copiar="' + esc(a.clave) + '">Copiar</button>' : '') + '</td></tr>').join('') + '</table>';
+}
+function pintarListo(x) {
+  const nuevos = x.accesos.filter(a => a.clave);
+  const texto = nuevos.map(a => a.nombre + ' · ' + a.correo + ' · contraseña temporal: ' + a.clave).join('\n');
+  const panel = location.origin + '/panel';
+  $('#l-cuerpo').innerHTML =
+    '<div class="pasos"><span class="hecho">1. Subir el Excel</span><span class="hecho">2. Revisar</span><span class="act">3. Listo</span></div>' +
+    '<div class="bien"><b>✔ ' + (x.existia ? 'Cambios guardados' : 'La empresa quedó creada') + ': ' + esc(x.empresa) + '</b> (código ' + esc(x.codigo) + ')</div>' +
+    '<div class="tarjeta"><h2>1. Enlace para los empleados</h2><p class="chico-t">Es el mismo para toda la empresa. Mándalo o imprime el código QR.</p><div class="enlace">' + esc(x.enlace) + '</div>' +
+    '<div class="fila"><button class="chico" data-copiar="' + esc(x.enlace) + '">Copiar enlace</button></div><div class="qr">' + x.qr + '</div>' +
+    '<div class="info">Los empleados todavía <b>no tienen PIN</b>. El administrador o el supervisor los genera desde su panel.</div></div>' +
+    '<div class="tarjeta"><h2>2. Accesos al panel de la empresa</h2>' +
+    (nuevos.length ? '<div class="amarillo"><b>Estas contraseñas se muestran una sola vez.</b> Entrégaselas a cada persona. Al entrar, cada quien elegirá su propia contraseña.</div>' : '<p>Nadie nuevo recibió acceso en esta ocasión.</p>') +
+    tablaAccesos(x.accesos) +
+    (nuevos.length ? '<div class="fila"><button class="chico" data-copiar="' + esc(texto) + '">Copiar todo</button><button class="chico" id="l-imprimir">Imprimir</button></div>' : '') +
+    (PANEL_DISPONIBLE ? '<p class="chico-t" style="margin-top:14px">Dirección del panel: <b>' + esc(panel) + '</b></p>' : '') + '</div>' +
+    '<div class="tarjeta"><h2>Resumen</h2><ul class="lista"><li>' + x.resumen.empleados_nuevos + ' empleado(s) nuevo(s)</li>' + (x.resumen.empleados_corregidos ? '<li>' + x.resumen.empleados_corregidos + ' corregido(s)</li>' : '') + (x.resumen.filas_omitidas ? '<li>' + x.resumen.filas_omitidas + ' fila(s) omitida(s)</li>' : '') + '<li>' + x.resumen.sedes + ' sede(s) y ' + x.resumen.turnos + ' turno(s)</li></ul>' +
+    '<div class="fila"><button class="principal" id="l-ver">Ver la empresa</button><button id="l-otra">Crear otra empresa</button><button id="l-inicio">Ir al inicio</button></div></div>';
+  enlazarCopiar($('#l-cuerpo'));
+  if ($('#l-imprimir')) $('#l-imprimir').onclick = () => imprimir('<h2>Accesos al panel · ' + esc(x.empresa) + '</h2><p>Entregar en mano. Cada persona elegirá su propia contraseña al entrar.</p>' + tablaAccesos(nuevos));
+  $('#l-ver').onclick = () => abrirEmpresa(x.codigo); $('#l-otra').onclick = () => irSubir(null); $('#l-inicio').onclick = () => vista('inicio');
+  vista('listo');
+}
+
+/* ---- Lista de empresas ---- */
+let empresas = [];
+async function cargarEmpresas() {
+  $('#e-lista').innerHTML = '<p>Cargando…</p>'; vista('empresas');
+  try {
+    const r = await api('GET', '/consola/empresas'); empresas = r.empresas || []; pintarEmpresas();
+  } catch (e) { if (e.message !== 'SESION') $('#e-lista').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
+}
+function pintarEmpresas() {
+  const q = $('#e-buscar').value.trim().toLowerCase();
+  const l = empresas.filter(e => !q || e.id.toLowerCase().includes(q) || e.razon_social.toLowerCase().includes(q));
+  $('#e-lista').innerHTML = l.length ? l.map(e =>
+    '<button class="grande" style="min-height:0;margin-bottom:10px" data-emp="' + esc(e.id) + '"><b>' + esc(e.razon_social) + (e.es_prueba ? '<span class="insignia p">pruebas</span>' : '') + '</b><span class="t">Código ' + esc(e.id) + ' · ' + e.empleados + ' empleado(s) · ' + e.administradores + ' administrador(es) · ' + e.supervisores + ' supervisor(es)' + (e.sin_pin ? ' · <b style="color:var(--aviso)">' + e.sin_pin + ' sin PIN</b>' : '') + '</span></button>').join('')
+    : '<div class="tarjeta">No hay empresas' + (q ? ' con esa búsqueda' : ' todavía') + '.</div>';
+  document.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => abrirEmpresa(b.dataset.emp));
+}
+$('#e-buscar').oninput = pintarEmpresas;
+
+/* ---- Detalle de una empresa ---- */
+async function abrirEmpresa(id) {
+  $('#d-cuerpo').innerHTML = '<p>Cargando…</p>'; vista('detalle');
+  try {
+    const r = await api('GET', '/consola/empresa?id=' + encodeURIComponent(id));
+    if (!r.ok) { $('#d-cuerpo').innerHTML = '<div class="error">' + esc(r.mensaje) + '</div>'; return; }
+    pintarDetalle(r);
+  } catch (e) { if (e.message !== 'SESION') $('#d-cuerpo').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
+}
+$('#d-volver').onclick = () => cargarEmpresas();
+
+function pintarDetalle(r) {
+  const e = r.empresa, id = e.id;
+  const filas = r.usuarios.map(u => '<tr><td><b>' + esc(u.nombre) + '</b><br><span class="chico-t">' + esc(u.correo) + '</span></td><td>' + (u.rol === 'admin' ? 'Administrador' : 'Supervisor de equipo') + '</td><td>' + (u.debe_cambiar ? '<span class="chico-t">Aún no entra</span>' : 'Activo') + '</td><td><button class="chico" data-rest="' + esc(u.correo) + '" data-nom="' + esc(u.nombre) + '">Restablecer acceso</button></td></tr>').join('');
+  $('#d-cuerpo').innerHTML =
+    '<h1>' + esc(e.razon_social) + (e.es_prueba ? '<span class="insignia p">pruebas</span>' : '') + '</h1><p class="sub">Código ' + esc(id) + ' · ' + r.empleados.activos + ' empleado(s) activo(s)' + (r.empleados.sin_pin ? ' · ' + r.empleados.sin_pin + ' sin PIN' : '') + '</p>' +
+    '<div class="tarjeta"><h2>Enlace para los empleados</h2><div class="enlace">' + esc(r.enlace) + '</div><div class="fila"><button class="chico" data-copiar="' + esc(r.enlace) + '">Copiar enlace</button></div><div class="qr">' + r.qr + '</div></div>' +
+    '<div class="tarjeta"><h2>Agregar o corregir personas</h2><p class="chico-t">Sube el Excel actualizado de la empresa. No se duplica a nadie y no se borra a nadie.</p><button class="principal" id="d-subir">Subir Excel</button></div>' +
+    '<div class="tarjeta"><h2>Personas con acceso al panel</h2>' + (filas ? '<table><tr><th>Persona</th><th>Nivel</th><th>Estado</th><th></th></tr>' + filas + '</table>' : '<p>Nadie todavía.</p>') +
+    '<h2 style="margin-top:22px">Agregar a una persona al panel</h2><div class="fila" style="margin-top:0"><input id="d-nom" type="text" placeholder="Nombre" style="flex:1;min-width:180px"><input id="d-cor" type="email" placeholder="Correo" style="flex:1;min-width:200px"><select id="d-niv" style="max-width:220px"><option value="supervisor">Supervisor de equipo</option><option value="admin">Administrador</option></select><button class="principal" id="d-agregar">Agregar</button></div></div>' +
+    '<div class="tarjeta"><h2>Cuando la empresa lo pide directamente</h2><p class="chico-t">Lo normal es que cada supervisor genere los PIN de su gente. Usa esto solo si la empresa te lo solicita.</p>' +
+    '<label for="d-num">Restablecer el PIN de un empleado (número de empleado)</label><div class="fila" style="margin-top:0"><input id="d-num" type="text" inputmode="numeric" placeholder="Por ejemplo 1001" style="max-width:220px"><button id="d-pin">Generar PIN nuevo</button></div>' +
+    (r.empleados.sin_pin ? '<div class="fila"><button id="d-todos">Generar PIN a los ' + r.empleados.sin_pin + ' que no tienen</button></div>' : '') + '</div>';
+  const raiz = $('#d-cuerpo'); enlazarCopiar(raiz);
+  $('#d-subir').onclick = () => irSubir(id, e.razon_social);
+  raiz.querySelectorAll('[data-rest]').forEach(b => b.onclick = async () => {
+    if (!await preguntar({ titulo: '¿Restablecer el acceso?', texto: '<p><b>' + esc(b.dataset.nom) + '</b> (' + esc(b.dataset.rest) + ') tendrá una contraseña temporal nueva. La actual deja de servir y se cierran sus sesiones.</p>', si: 'Sí, restablecer' })) return;
+    await haz(b, async () => {
+      const x = await api('POST', '/consola/acceso/restablecer', { empresa: id, correo: b.dataset.rest });
+      if (!x.ok) return toast(x.mensaje);
+      await avisoModal('Contraseña temporal', '<p>Para <b>' + esc(b.dataset.nom) + '</b>:</p><p><span class="clave">' + esc(x.clave) + '</span></p><p class="chico-t">Se muestra <b>una sola vez</b>. Al entrar deberá elegir su propia contraseña.</p>');
+      abrirEmpresa(id);
+    });
+  });
+  $('#d-agregar').onclick = () => haz($('#d-agregar'), async () => {
+    const x = await api('POST', '/consola/acceso/crear', { empresa: id, nombre: $('#d-nom').value, correo: $('#d-cor').value, nivel: $('#d-niv').value });
+    if (!x.ok) return toast(x.mensaje);
+    await avisoModal(x.nuevo ? 'Persona agregada' : 'Esa persona ya tenía acceso', x.clave ? '<p>Contraseña temporal:</p><p><span class="clave">' + esc(x.clave) + '</span></p><p class="chico-t">Se muestra <b>una sola vez</b>.</p>' : '<p>Se actualizaron sus datos. Su contraseña no cambió.</p>');
+    abrirEmpresa(id);
+  });
+  $('#d-pin').onclick = () => haz($('#d-pin'), async () => {
+    const n = $('#d-num').value.trim(); if (!n) return toast('Escribe el número de empleado.');
+    if (!await preguntar({ titulo: '¿Generar un PIN nuevo?', texto: '<p>El empleado <b>' + esc(n) + '</b> tendrá un PIN nuevo y el anterior deja de servir.</p>', si: 'Sí, generar' })) return;
+    const x = await api('POST', '/consola/pin', { empresa: id, num: n });
+    if (!x.ok) return toast(x.mensaje);
+    await avisoModal('PIN nuevo', '<p>Para <b>' + esc(x.nombre) + '</b>:</p><p><span class="pin">' + esc(x.pin) + '</span></p><p class="chico-t">Se muestra <b>una sola vez</b>.</p>');
+  });
+  if ($('#d-todos')) $('#d-todos').onclick = async () => {
+    if (!await preguntar({ titulo: '¿Generar los PIN que faltan?', texto: '<p>Se generará un PIN para cada persona activa que todavía no tiene. Los verás una sola vez, en una hoja que puedes imprimir.</p>', si: 'Sí, generar', escribir: id })) return;
+    await haz($('#d-todos'), async () => {
+      const x = await api('POST', '/consola/pines-faltantes', { empresa: id });
+      if (!x.ok) return toast(x.mensaje);
+      const tabla = '<table><tr><th>Número</th><th>Nombre</th><th>PIN</th></tr>' + x.pines.map(p => '<tr><td>' + esc(p.num) + '</td><td>' + esc(p.nombre) + '</td><td><span class="clave">' + esc(p.pin) + '</span></td></tr>').join('') + '</table>';
+      $('#modal').innerHTML = '<h2>PIN generados</h2><div class="amarillo">Se muestran <b>una sola vez</b>. Imprímelos o cópialos antes de cerrar.</div><div style="max-height:45vh;overflow:auto">' + tabla + '</div><div class="fila"><button class="principal" id="m-imp">Imprimir</button><button id="m-cop">Copiar</button><button id="m-ok">Cerrar</button></div>';
+      $('#velo').hidden = false;
+      $('#m-imp').onclick = () => imprimir('<h2>PIN · ' + esc(e.razon_social) + '</h2>' + tabla);
+      $('#m-cop').onclick = () => copiar(x.pines.map(p => p.num + '\t' + p.nombre + '\t' + p.pin).join('\n'));
+      $('#m-ok').onclick = () => { $('#velo').hidden = true; abrirEmpresa(id); };
+    });
+  };
+}
+
+arrancar();
+</script>
+</body>
+</html>

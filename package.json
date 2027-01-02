@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node api.test.js",
+    "test": "node api.test.js && node panel.test.js",
     "medir": "node medir-velocidad.js"
   },
   "keywords": [],
@@ -14,7 +14,8 @@
   "dependencies": {
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
   },
   "private": true,
   "engines": {

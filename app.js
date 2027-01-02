@@ -27,7 +27,8 @@ function csvCelda(v) {
   return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 }
 
-function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
+function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa, paginaUrl }) {
+  paginaUrl = paginaUrl || 'https://advantageworkforce1284-ux.github.io/checador-web/';
   const app = express();
   app.set('trust proxy', true);
 
@@ -45,8 +46,8 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
     catch (e) { res.status(500).json({ ok: false }); }
   });
 
-  async function log(q, empresa, tipo, detalle) {
-    try { await q.query('insert into bitacora (empresa_id, tipo, detalle) values ($1,$2,$3)', [empresa || null, tipo, String(detalle || '').slice(0, 500)]); } catch (e) {}
+  async function log(q, empresa, tipo, detalle, actor) {
+    try { await q.query('insert into bitacora (empresa_id, tipo, detalle, actor) values ($1,$2,$3,$4)', [empresa || null, tipo, String(detalle || '').slice(0, 500), actor || null]); } catch (e) {}
   }
 
   async function cargarEmpresa(q, id) {
@@ -134,8 +135,13 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
       let rechazo = null;
       if (!d.ok) {
         rechazo = { codigo: d.codigo, mensaje: d.codigo === 'SECUENCIA' && ultima ? 'Ya registraste ' + nombreTipo(ultima.tipo) + ' a las ' + horaTxt(ultima.ms, emp.zona_horaria) + '.' : MENSAJES[d.codigo] };
-      } else if (p.tipo === 'ENTRADA' && ultima && ultima.tipo === 'SALIDA' && ultima.jornada === st._hoy && !emp.permitir_reingreso) {
-        rechazo = { codigo: 'REINGRESO', mensaje: MENSAJES.REINGRESO };
+      }
+      // Regla: una sola entrada por ciclo de trabajo. Volver a entrar necesita la autorización previa de un supervisor (un solo uso).
+      const esReingreso = !!(p.tipo === 'ENTRADA' && ultima && ultima.tipo === 'SALIDA' && (ultima.jornada === st._hoy || ahora - ultima.ms < emp.horas_entre_jornadas * 3600000));
+      let autorizacionId = null;
+      if (!rechazo && esReingreso && !emp.permitir_reingreso) {
+        const { rows: [au] } = await c.query('select id from autorizaciones where empresa_id = $1 and num = $2 and usada is null and caduca > now() order by creada limit 1 for update', [emp.id, e.num]);
+        if (au) autorizacionId = au.id; else rechazo = { codigo: 'REINGRESO', mensaje: MENSAJES.REINGRESO };
       }
       if (rechazo) {
         await c.query('commit');
@@ -144,13 +150,17 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
 
       const jornada = p.tipo === 'ENTRADA' ? st._hoy : ultima.jornada;
       let dist = null, fuera = null;
-      if (emp.medir_distancia && emp.sede_lat !== null && emp.sede_lng !== null) {
-        dist = distanciaM(lat, lng, emp.sede_lat, emp.sede_lng);
-        fuera = dist > emp.radio_m;
-      }
       const banderas = [];
+      if (emp.medir_distancia) {
+        // La sede de la persona (hoja Sedes del Excel); si no la hay, la sede general de la empresa
+        let sede = emp.sede_lat !== null && emp.sede_lng !== null ? { lat: emp.sede_lat, lng: emp.sede_lng, radio: emp.radio_m } : null;
+        const { rows: [sd] } = await c.query('select lat, lng, radio_m from sedes where empresa_id = $1 and lower(nombre) = lower($2) and lat is not null and lng is not null', [emp.id, e.sede || '']);
+        if (sd) sede = { lat: sd.lat, lng: sd.lng, radio: sd.radio_m || emp.radio_m };
+        if (sede) { dist = distanciaM(lat, lng, sede.lat, sede.lng); fuera = dist > sede.radio; }
+        else banderas.push('sin_sede_para_medir');
+      }
       if (d.jornadaAnteriorAbierta) banderas.push('jornada_anterior_sin_salida');
-      if (p.tipo === 'ENTRADA' && ultima && ultima.tipo === 'SALIDA' && ultima.jornada === st._hoy) banderas.push('reingreso_mismo_dia');
+      if (esReingreso) banderas.push(autorizacionId ? 'reingreso_autorizado' : 'reingreso_mismo_dia');
       if (devId) {
         const { rows: [otros] } = await c.query("select count(distinct num)::int as n from dispositivos where empresa_id = $1 and dispositivo_id = $2 and num <> $3 and ultima > now() - interval '30 days'", [emp.id, devId, e.num]);
         const { rows: [prev] } = await c.query('select count(*)::int as n, bool_or(dispositivo_id = $3) as este from dispositivos where empresa_id = $1 and num = $2', [emp.id, e.num, devId]);
@@ -163,6 +173,10 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
         `insert into marcas (empresa_id, num, tipo, jornada_fecha, lat, lng, precision_m, dist_sede_m, fuera_de_zona, idem, dispositivo, dispositivo_id, ip, bandera)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning ts`,
         [emp.id, e.num, p.tipo, jornada, lat, lng, Math.round(acc), dist, fuera, idem, String(p.dispositivo || '').slice(0, 160), devId || null, String(req.get('x-forwarded-for') || (req.socket && req.socket.remoteAddress) || '').slice(0, 120) || null, banderas.join(',')]);
+      if (autorizacionId) {
+        await c.query('update autorizaciones set usada = now() where id = $1', [autorizacionId]);
+        await log(c, emp.id, 'AUTORIZACION_USADA', e.num, e.num);
+      }
       const st2 = await armarEstado(c, emp, e);
       await c.query('commit');
       return { ...publico(st2), tipo_marcado: p.tipo, hora_marcada: horaTxt(ins.rows[0].ts, emp.zona_horaria), fuera_de_zona: fuera === true };
@@ -215,7 +229,7 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
   admin.post('/empresa', async (req, res) => {
     const b = req.body || {};
     if (!b.id) return res.status(400).json({ ok: false, mensaje: 'Falta id' });
-    const campos = ['razon_social', 'zona_horaria', 'medir_distancia', 'sede_lat', 'sede_lng', 'radio_m', 'precision_max_m', 'min_entre_marcas_seg', 'max_jornada_horas', 'permitir_reingreso', 'aviso_version', 'aviso_texto', 'retencion_meses'];
+    const campos = ['razon_social', 'zona_horaria', 'medir_distancia', 'sede_lat', 'sede_lng', 'radio_m', 'precision_max_m', 'min_entre_marcas_seg', 'max_jornada_horas', 'permitir_reingreso', 'aviso_version', 'aviso_texto', 'retencion_meses', 'es_prueba', 'horas_entre_jornadas'];
     const usados = campos.filter(k => b[k] !== undefined);
     const existe = await cargarEmpresa(pool, b.id);
     if (existe) {
@@ -236,12 +250,13 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
     for (const x of empleados) {
       const num = String(x.num || '').trim();
       if (!num) continue;
-      await pool.query(
+      try { await pool.query(
         `insert into empleados (empresa_id, num, nombre, apellidos, curp, puesto, sede, turno, tipo_jornada, comida, descanso, fecha_ingreso, supervisor, contacto, estatus)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          on conflict (empresa_id, num) do update set nombre=excluded.nombre, apellidos=excluded.apellidos, curp=excluded.curp, puesto=excluded.puesto, sede=excluded.sede, turno=excluded.turno,
            tipo_jornada=excluded.tipo_jornada, comida=excluded.comida, descanso=excluded.descanso, fecha_ingreso=excluded.fecha_ingreso, supervisor=excluded.supervisor, contacto=excluded.contacto, estatus=excluded.estatus`,
         [empresa, num, x.nombre || '', x.apellidos || '', x.curp || null, x.puesto || null, x.sede || null, x.turno || null, x.tipo_jornada || null, x.comida || null, x.descanso || null, x.fecha_ingreso || null, x.supervisor || null, x.contacto || null, x.estatus || 'activo']);
+      } catch (e) { if (e && e.code === '23505') return res.status(409).json({ ok: false, mensaje: 'La CURP del empleado ' + num + ' ya está registrada con otro número.' }); throw e; }
       const { rows: [r] } = await pool.query('select pin_hash from empleados where empresa_id = $1 and num = $2', [empresa, num]);
       if (!r.pin_hash) {
         const pin = pinAleatorio(), salt = nuevaSal();
@@ -317,6 +332,29 @@ function createApp({ pool, adminToken, allowedOrigin, defaultEmpresa }) {
       await c.query('commit');
       res.json({ ok: true, borradas: d.rowCount });
     } catch (e) { try { await c.query('rollback'); } catch (x) {} throw e; } finally { c.release(); }
+  });
+
+  const panelMod = require('./panel')(app, { pool, express, scrypt, verificar, nuevaSal, pinAleatorio, log, cargarEmpresa, MENSAJES, horaTxt, paginaUrl });
+
+  // Crea el primer acceso de Advantage (o cualquier acceso) con la clave de administrador del servidor. La contraseña temporal se muestra una sola vez.
+  admin.post('/usuario', async (req, res) => {
+    const b = req.body || {}, empresa = String(b.empresa || '').toUpperCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.correo || '').trim())) return res.status(400).json({ ok: false, mensaje: 'Correo no válido' });
+    if (!['advantage', 'admin', 'supervisor'].includes(b.rol)) return res.status(400).json({ ok: false, mensaje: 'Rol no válido' });
+    if (b.rol !== 'advantage' && !(await cargarEmpresa(pool, empresa))) return res.status(404).json({ ok: false, mensaje: MENSAJES.EMPRESA });
+    const r = await panelMod.crearOActualizarUsuario(pool, { empresa: b.rol === 'advantage' ? 'ADVANTAGE' : empresa, correo: b.correo, nombre: b.nombre || '', rol: b.rol, puede_aprobar: b.rol !== 'supervisor' || b.puede_aprobar !== false });
+    await log(pool, empresa || 'ADVANTAGE', 'ACCESO_CREADO_ADMIN', b.correo + ' ' + b.rol, 'ADMIN_TOKEN');
+    res.json({ ok: true, nuevo: r.nuevo, clave: r.clave });
+  });
+  admin.post('/usuario/restablecer', async (req, res) => {
+    const b = req.body || {};
+    const { rows: [u] } = await pool.query('select id from usuarios_panel where upper(empresa_id) = $1 and correo = $2', [String(b.empresa || '').toUpperCase(), String(b.correo || '').trim().toLowerCase()]);
+    if (!u) return res.status(404).json({ ok: false, mensaje: 'No encontré ese usuario' });
+    const clave = (() => { const A = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 8; i++) s += A[crypto.randomInt(A.length)]; return s.slice(0, 4) + '-' + s.slice(4); })();
+    const salt = nuevaSal();
+    await pool.query('update usuarios_panel set pass_hash = $2, salt = $3, debe_cambiar = true, intentos = 0, bloqueado_hasta = null where id = $1', [u.id, await scrypt(clave, salt), salt]);
+    await pool.query('delete from sesiones where usuario_id = $1', [u.id]);
+    res.json({ ok: true, clave });
   });
 
   app.use('/admin', admin);

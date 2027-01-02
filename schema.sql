@@ -108,3 +108,77 @@ create table if not exists cierres (
   purgado timestamptz,
   unique (empresa_id, periodo)
 );
+
+-- ===== Fase 1: roles, sesiones, autorizaciones, sedes y turnos =====
+alter table empresas add column if not exists es_prueba boolean not null default false;
+alter table empresas add column if not exists horas_entre_jornadas int not null default 8;
+alter table empresas add column if not exists ficha jsonb not null default '{}'::jsonb;
+alter table bitacora add column if not exists actor text;
+
+create table if not exists sedes (
+  empresa_id text not null,
+  nombre text not null,
+  direccion text,
+  lat double precision,
+  lng double precision,
+  radio_m int,
+  notas text,
+  primary key (empresa_id, nombre)
+);
+
+create table if not exists turnos (
+  empresa_id text not null,
+  nombre text not null,
+  tipo_jornada text,
+  entrada text,
+  salida text,
+  comida_min int,
+  comida_modo text,
+  descanso text,
+  notas text,
+  primary key (empresa_id, nombre)
+);
+
+-- Personas que entran al panel: 'advantage' (empresa ADVANTAGE), 'admin' (administrador de empresa) y 'supervisor' (de equipo)
+create table if not exists usuarios_panel (
+  id uuid primary key default gen_random_uuid(),
+  empresa_id text not null,
+  correo text not null,
+  nombre text not null default '',
+  rol text not null check (rol in ('advantage','admin','supervisor')),
+  num text,
+  sedes text,
+  puede_aprobar boolean not null default false,
+  pass_hash text,
+  salt text,
+  debe_cambiar boolean not null default true,
+  activo boolean not null default true,
+  intentos int not null default 0,
+  bloqueado_hasta timestamptz,
+  creado timestamptz not null default now(),
+  ultimo_acceso timestamptz,
+  unique (empresa_id, correo)
+);
+
+create table if not exists sesiones (
+  token_hash text primary key,
+  usuario_id uuid not null references usuarios_panel(id) on delete cascade,
+  creada timestamptz not null default now(),
+  ultima timestamptz not null default now(),
+  ip text
+);
+
+-- Permiso de un supervisor para que alguien vuelva a entrar en el mismo ciclo de trabajo (un solo uso)
+create table if not exists autorizaciones (
+  id bigserial primary key,
+  empresa_id text not null,
+  num text not null,
+  motivo text not null,
+  dada_por text not null,
+  creada timestamptz not null default now(),
+  caduca timestamptz not null,
+  usada timestamptz
+);
+create index if not exists autorizaciones_emp on autorizaciones (empresa_id, num, creada desc);
+
+create unique index if not exists empleados_curp on empleados (empresa_id, curp) where curp is not null and curp <> '';
