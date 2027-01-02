@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const QRCode = require('qrcode');
 const plantilla = require('./plantilla');
+const montarAnalisis = require('./analisis');
 
 const IDLE_MIN = 30;      // se cierra la sesión tras 30 minutos sin usar
 const ABS_HORAS = 12;     // y en todo caso a las 12 horas
@@ -84,6 +85,9 @@ module.exports = function montar(app, ctx) {
   });
 
   /* ---------- Páginas ---------- */
+  for (const [ruta, archivo, tipo] of [['/modulo.js', 'modulo.js', 'application/javascript; charset=utf-8'], ['/modulo.css', 'modulo.css', 'text/css; charset=utf-8']]) {
+    app.get(ruta, (req, res) => { res.set('Cache-Control', 'no-cache'); res.type(tipo).sendFile(path.join(__dirname, archivo)); });
+  }
   for (const [ruta, archivo] of [['/consola', 'consola.html'], ['/panel', 'panel.html']]) {
     app.get(ruta, (req, res) => {
       const f = path.join(__dirname, archivo);
@@ -357,6 +361,20 @@ module.exports = function montar(app, ctx) {
     res.json({ ok: true, pines });
   });
 
+  /* ---------- Análisis de jornadas (mismo cálculo para panel y consola) ---------- */
+  const A = montarAnalisis({ pool, cargarEmpresa, log, csv, enviarCsv });
+  const scopeP = req => ({ empresa_id: req.u.empresa_id, todos: req.u.rol === 'admin', correo: req.u.correo, actor: actorDe(req.u), puedeEditarReglas: req.u.rol === 'admin' });
+  const conScope = (h, sf) => (req, res, next) => Promise.resolve(h(req, res, sf(req))).catch(next);
+  panel.get('/jornadas', equipo, conScope(A.jornadas, scopeP));
+  panel.get('/semana', equipo, conScope(A.semana, scopeP));
+  panel.get('/asistencia.csv', equipo, conScope(A.csvAsistencia, scopeP));
+  panel.get('/ajustes', equipo, conScope(A.ajustesLista, scopeP));
+  panel.post('/ajuste', equipo, conScope(A.ajusteNuevo, scopeP));
+  panel.post('/ajuste/resolver', equipo, conScope(A.ajusteResolver, scopeP));
+  panel.get('/reglas', equipo, conScope(A.reglasGet, scopeP));
+  panel.post('/reglas', equipo, conScope(A.reglasSet, scopeP));
+  panel.get('/bitacora', equipo, conScope(A.bitacora, scopeP));
+
   app.use('/panel', panel);
 
   /* ---------- Consola de Advantage ---------- */
@@ -573,6 +591,33 @@ module.exports = function montar(app, ctx) {
     }
     await log(pool, emp, 'PINES_GENERADOS', lista.length + ' personas', actorDe(req.u));
     res.json({ ok: true, pines: lista });
+  });
+
+  // Mismo módulo de análisis, pero para cualquier empresa: /consola/e/CODIGO/...
+  const porEmpresa = express.Router({ mergeParams: true });
+  porEmpresa.use(async (req, res, next) => {
+    const id = String(req.params.id || '').toUpperCase();
+    if (!(await cargarEmpresa(pool, id))) return res.status(404).json({ ok: false, mensaje: MENSAJES.EMPRESA });
+    req.scopeC = { empresa_id: id, todos: true, correo: '', actor: actorDe(req.u), puedeEditarReglas: true };
+    next();
+  });
+  const scopeC = req => req.scopeC;
+  porEmpresa.get('/jornadas', conScope(A.jornadas, scopeC));
+  porEmpresa.get('/semana', conScope(A.semana, scopeC));
+  porEmpresa.get('/asistencia.csv', conScope(A.csvAsistencia, scopeC));
+  porEmpresa.get('/ajustes', conScope(A.ajustesLista, scopeC));
+  porEmpresa.post('/ajuste', conScope(A.ajusteNuevo, scopeC));
+  porEmpresa.post('/ajuste/resolver', conScope(A.ajusteResolver, scopeC));
+  porEmpresa.get('/reglas', conScope(A.reglasGet, scopeC));
+  porEmpresa.post('/reglas', conScope(A.reglasSet, scopeC));
+  porEmpresa.get('/bitacora', conScope(A.bitacora, scopeC));
+  consola.use('/e/:id', porEmpresa);
+  consola.get('/resumen-hoy', async (req, res, next) => {
+    try {
+      const { rows } = await pool.query('select id from empresas order by creada desc'), out = {};
+      for (const e of rows) out[e.id] = await A.resumenHoy({ empresa_id: e.id, todos: true, correo: '' });
+      res.json({ ok: true, empresas: out });
+    } catch (e) { next(e); }
   });
 
   app.use('/consola', consola);

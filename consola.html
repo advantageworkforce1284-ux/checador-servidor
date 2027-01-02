@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Consola Advantage</title>
+<link rel="stylesheet" href="/modulo.css">
 <style>
 :root{--az:#0079C0;--az2:#0B3356;--fondo:#F3F6F9;--borde:#D5DEE7;--ok:#1B7F3B;--mal:#B3261E;--aviso:#8A5A00;--texto:#1B2733}
 *{box-sizing:border-box}
@@ -104,7 +105,11 @@ a.volver{display:inline-block;margin:0 0 10px;color:var(--az);font-weight:600;cu
 [hidden]{display:none!important}
 #imprimir{display:none}
 @media print{body>*{display:none!important}#imprimir{display:block!important;padding:20px;color:#000;background:#fff}#imprimir table{font-size:14pt}#imprimir .clave{background:none;border:1px solid #000}}
+.cambio{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.cambio button{min-height:44px;padding:8px 16px;font-size:16px}
+.cambio button.on{background:var(--az);color:#fff}
 </style>
+<script src="/modulo.js"></script>
 </head>
 <body>
 <div id="intro" class="play" title="Toca para continuar">
@@ -211,7 +216,9 @@ a.volver{display:inline-block;margin:0 0 10px;color:var(--az);font-weight:600;cu
 <!-- DETALLE DE EMPRESA -->
 <section class="vista" id="v-detalle" hidden>
   <a class="volver" id="d-volver">← Volver a las empresas</a>
+  <div id="d-encab"></div>
   <div id="d-cuerpo"></div>
+  <div id="d-analisis" hidden></div>
 </section>
 
 </main>
@@ -226,7 +233,7 @@ const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']
 let token = null, yo = null, ultimo = { archivo: null, codigo: '', fijo: null };
 try { token = sessionStorage.getItem('adv_tok'); } catch (e) {}
 
-function vista(id) { document.querySelectorAll('section.vista').forEach(x => x.hidden = x.id !== 'v-' + id); window.scrollTo(0, 0); if (window.reajustarLogo) window.reajustarLogo(); }
+function vista(id) { document.querySelectorAll('section.vista').forEach(x => x.hidden = x.id !== 'v-' + id); if (id !== 'detalle') document.querySelector('main').style.maxWidth = ''; window.scrollTo(0, 0); if (window.reajustarLogo) window.reajustarLogo(); }
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
 function mostrarErr(sel, m) { const e = $(sel); e.textContent = m; e.hidden = !m; }
 
@@ -251,6 +258,7 @@ async function haz(btn, f) {
 /* ---- Sesión ---- */
 function cerrarLocal(msg) {
   token = null; yo = null; try { sessionStorage.removeItem('adv_tok'); } catch (e) {}
+  if (typeof soltarModulo === 'function') { soltarModulo(); empAbierta = null; }
   $('#quien').hidden = true; vista('login'); mostrarErr('#login-err', msg || '');
 }
 let idle; function reiniciarReloj() { clearTimeout(idle); if (token) idle = setTimeout(() => cerrarLocal('Tu sesión se cerró por inactividad.'), 30 * 60000); }
@@ -488,25 +496,59 @@ function pintarEmpresas() {
     '<button class="grande" style="min-height:0;margin-bottom:10px" data-emp="' + esc(e.id) + '"><b>' + esc(e.razon_social) + (e.es_prueba ? '<span class="insignia p">pruebas</span>' : '') + '</b><span class="t">Código ' + esc(e.id) + ' · ' + e.empleados + ' empleado(s) · ' + e.administradores + ' administrador(es) · ' + e.supervisores + ' supervisor(es)' + (e.sin_pin ? ' · <b style="color:var(--aviso)">' + e.sin_pin + ' sin PIN</b>' : '') + '</span></button>').join('')
     : '<div class="tarjeta">No hay empresas' + (q ? ' con esa búsqueda' : ' todavía') + '.</div>';
   document.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => abrirEmpresa(b.dataset.emp));
+  pintarResumenHoy();
+}
+let resumenHoy = null;
+async function pintarResumenHoy() {
+  try { if (!resumenHoy) { const r = await api('GET', '/consola/resumen-hoy'); if (!r.ok) return; resumenHoy = r.empresas; setTimeout(() => { resumenHoy = null; }, 60000); } } catch (e) { return; }
+  document.querySelectorAll('[data-emp]').forEach(b => {
+    const x = resumenHoy[b.dataset.emp]; if (!x || b.querySelector('.hoy')) return;
+    const av = [x.retardos ? x.retardos + ' retardo(s)' : '', x.sin_salida ? x.sin_salida + ' sin salida' : '', x.alertas_ley ? x.alertas_ley + ' alerta(s) de ley' : ''].filter(Boolean);
+    b.insertAdjacentHTML('beforeend', '<span class="t hoy" style="display:block;margin-top:4px">Hoy: <b>' + x.presentes + ' de ' + x.activos + '</b> presentes' + (x.en_curso ? ' · ' + x.en_curso + ' trabajando ahora' : '') + (av.length ? ' · <span style="color:var(--aviso)">' + av.join(' · ') + '</span>' : '') + '</span>');
+  });
 }
 $('#e-buscar').oninput = pintarEmpresas;
 
 /* ---- Detalle de una empresa ---- */
+async function bajar(ruta, nombre) {
+  const r = await fetch(ruta, { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) { let m = 'No se pudo descargar.'; try { m = (await r.json()).mensaje || m; } catch (e) {} throw new Error(m); }
+  const b = await r.blob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; a.click(); URL.revokeObjectURL(a.href);
+}
+let moduloC = null, modoDetalle = 'admin', empAbierta = null;
+function soltarModulo() { if (moduloC) { moduloC.destruir(); moduloC = null; } $('#d-analisis').innerHTML = ''; document.querySelector('main').style.maxWidth = ''; }
+function ponerModo(modo, id, nombre) {
+  modoDetalle = modo; const an = modo === 'analisis';
+  $('#d-cuerpo').hidden = an; $('#d-analisis').hidden = !an;
+  document.querySelector('main').style.maxWidth = an ? '1180px' : '';
+  document.querySelectorAll('#d-encab [data-modo]').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
+  if (an && !moduloC) {
+    moduloC = Modulo.montar({ raiz: $('#d-analisis'), base: '/consola/e/' + encodeURIComponent(id), api, bajar, toast, alcance: 'la empresa ' + nombre, bitacoraNota: 'Como Advantage ves la actividad de toda la empresa.', extras: [], descargasExtra: [] });
+    const top = () => moduloC && moduloC.ajustarTop(document.querySelector('header').offsetHeight); top(); setTimeout(top, 300);
+  }
+  if (an) moduloC.mostrar(moduloC.activa());
+  if (window.reajustarLogo) window.reajustarLogo();
+}
 async function abrirEmpresa(id) {
+  if (empAbierta !== id) { soltarModulo(); modoDetalle = 'admin'; }
+  empAbierta = id;
   $('#d-cuerpo').innerHTML = '<p>Cargando…</p>'; vista('detalle');
   try {
     const r = await api('GET', '/consola/empresa?id=' + encodeURIComponent(id));
     if (!r.ok) { $('#d-cuerpo').innerHTML = '<div class="error">' + esc(r.mensaje) + '</div>'; return; }
     pintarDetalle(r);
+    $('#d-encab').innerHTML = '<h1>' + esc(r.empresa.razon_social) + (r.empresa.es_prueba ? '<span class="insignia p">pruebas</span>' : '') + '</h1><div class="cambio"><button data-modo="admin">⚙ Administración</button><button data-modo="analisis">📊 Asistencia y jornadas</button></div>';
+    document.querySelectorAll('#d-encab [data-modo]').forEach(b => b.onclick = () => ponerModo(b.dataset.modo, id, r.empresa.razon_social));
+    ponerModo(modoDetalle, id, r.empresa.razon_social);
   } catch (e) { if (e.message !== 'SESION') $('#d-cuerpo').innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
 }
-$('#d-volver').onclick = () => cargarEmpresas();
+$('#d-volver').onclick = () => { soltarModulo(); empAbierta = null; cargarEmpresas(); };
 
 function pintarDetalle(r) {
   const e = r.empresa, id = e.id;
   const filas = r.usuarios.map(u => '<tr><td><b>' + esc(u.nombre) + '</b><br><span class="chico-t">' + esc(u.correo) + '</span></td><td>' + (u.rol === 'admin' ? 'Administrador' : 'Supervisor de equipo') + '</td><td>' + (u.debe_cambiar ? '<span class="chico-t">Aún no entra</span>' : 'Activo') + '</td><td><button class="chico" data-rest="' + esc(u.correo) + '" data-nom="' + esc(u.nombre) + '">Restablecer acceso</button></td></tr>').join('');
   $('#d-cuerpo').innerHTML =
-    '<h1>' + esc(e.razon_social) + (e.es_prueba ? '<span class="insignia p">pruebas</span>' : '') + '</h1><p class="sub">Código ' + esc(id) + ' · ' + r.empleados.activos + ' empleado(s) activo(s)' + (r.empleados.sin_pin ? ' · ' + r.empleados.sin_pin + ' sin PIN' : '') + '</p>' +
+    '<p class="sub">Código ' + esc(id) + ' · ' + r.empleados.activos + ' empleado(s) activo(s)' + (r.empleados.sin_pin ? ' · ' + r.empleados.sin_pin + ' sin PIN' : '') + '</p>' +
     '<div class="tarjeta"><h2>Enlace para los empleados</h2><div class="enlace">' + esc(r.enlace) + '</div><div class="fila"><button class="chico" data-copiar="' + esc(r.enlace) + '">Copiar enlace</button></div><div class="qr">' + r.qr + '</div></div>' +
     '<div class="tarjeta"><h2>Panel del administrador y los supervisores</h2><div class="enlace">' + esc(location.origin + '/panel?e=' + id) + '</div><div class="fila"><button class="chico" data-copiar="' + esc(location.origin + '/panel?e=' + id) + '">Copiar dirección</button></div></div>' +
     '<div class="tarjeta"><h2>Agregar o corregir personas</h2><p class="chico-t">Sube el Excel actualizado de la empresa. No se duplica a nadie y no se borra a nadie.</p><button class="principal" id="d-subir">Subir Excel</button></div>' +

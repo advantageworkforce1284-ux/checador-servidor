@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Panel del equipo</title>
+<link rel="stylesheet" href="/modulo.css">
 <style>
 :root{--az:#0079C0;--az2:#0B3356;--fondo:#F3F6F9;--borde:#D5DEE7;--ok:#1B7F3B;--mal:#B3261E;--aviso:#8A5A00;--texto:#1B2733}
 *{box-sizing:border-box}
@@ -13,7 +14,7 @@ header{position:sticky;top:0;z-index:30;background:#f7f7f7;color:var(--az2);padd
 #slot{flex:none;width:clamp(84px,22vw,112px);aspect-ratio:1042/734}
 header b{font-size:19px;letter-spacing:.2px}
 header .quien{font-size:14px;display:flex;align-items:center;gap:12px;margin-left:auto}
-main{max-width:900px;margin:0 auto;padding:22px 16px 60px}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 60px}
 h1{font-size:26px;margin:6px 0 4px}
 h2{font-size:20px;margin:0 0 8px}
 p.sub{margin:0 0 18px;color:#4a5b6b}
@@ -127,7 +128,10 @@ table.m td,table.m th{font-size:15px;padding:8px 6px}
 [hidden]{display:none!important}
 #imprimir{display:none}
 @media print{body>*{display:none!important}#imprimir{display:block!important;padding:20px;color:#000;background:#fff}#imprimir table{font-size:14pt}#imprimir .clave{background:none;border:1px solid #000}}
+.eq-wrap{max-width:900px;margin:0 auto}
+@media(max-width:520px){#quien-n{display:none}header b{font-size:16px}}
 </style>
+<script src="/modulo.js"></script>
 </head>
 <body>
 <div id="intro" class="play" title="Toca para continuar">
@@ -186,8 +190,10 @@ table.m td,table.m th{font-size:15px;padding:8px 6px}
   </div>
 </section>
 
-<!-- MI EQUIPO -->
-<section class="vista" id="v-equipo" hidden>
+<!-- PANEL: resumen, jornadas, semana, ajustes, equipo, descargar, reglas, bitácora -->
+<section class="vista" id="v-main" hidden><div id="mod-host"></div></section>
+<div id="eq-holder" hidden>
+<div id="v-equipo" class="eq-wrap">
   <h1 id="e-titulo">Mi equipo</h1>
   <p class="sub" id="e-sub"></p>
   <div class="barra">
@@ -200,10 +206,11 @@ table.m td,table.m th{font-size:15px;padding:8px 6px}
   <div class="chips" id="e-chips"></div>
   <input id="e-buscar" type="text" placeholder="Buscar por nombre o número" style="margin-bottom:14px">
   <div id="e-lista"></div>
-</section>
+</div>
+</div>
 
 <!-- MARCAS -->
-<section class="vista" id="v-marcas" hidden>
+<section class="vista" id="v-marcas" hidden style="max-width:900px;margin:0 auto">
   <a class="volver" id="m-volver">← Volver a mi equipo</a>
   <h1>Marcas</h1>
   <div class="tarjeta">
@@ -256,6 +263,7 @@ async function bajar(ruta, nombre) {
 /* ---- Sesión ---- */
 function cerrarLocal(msg) {
   token = null; yo = null; clearInterval(temporizador); try { sessionStorage.removeItem('pan_tok'); } catch (e) {}
+  if (modulo) { modulo.destruir(); $('#eq-holder').appendChild($('#v-equipo')); $('#mod-host').innerHTML = ''; modulo = null; }
   $('#quien').hidden = true; $('#h-tit').textContent = 'Panel del equipo'; vista('login'); mostrarErr('#login-err', msg || '');
 }
 let idle; function reiniciarReloj() { clearTimeout(idle); if (token) idle = setTimeout(() => cerrarLocal('Tu sesión se cerró por inactividad.'), 30 * 60000); }
@@ -276,7 +284,7 @@ async function arrancar() {
 function entrado() {
   $('#quien').hidden = false; $('#quien-n').textContent = yo.nombre || yo.correo; $('#h-tit').textContent = yo.empresa_nombre || 'Panel del equipo'; reiniciarReloj();
   if (yo.debe_cambiar) return vista('cambiar');
-  irEquipo();
+  irInicio();
 }
 $('#b-entrar').onclick = () => haz($('#b-entrar'), async () => {
   mostrarErr('#login-err', '');
@@ -293,7 +301,7 @@ $('#b-cambiar').onclick = () => haz($('#b-cambiar'), async () => {
   if ($('#c-nueva').value !== $('#c-rep').value) return mostrarErr('#cam-err', 'Las dos contraseñas nuevas no coinciden.');
   const r = await api('POST', '/panel/cambiar-clave', { actual: $('#c-actual').value, nueva: $('#c-nueva').value });
   if (!r.ok) return mostrarErr('#cam-err', r.mensaje);
-  yo.debe_cambiar = false; ['#c-actual', '#c-nueva', '#c-rep'].forEach(s => $(s).value = ''); toast('Contraseña guardada.'); irEquipo();
+  yo.debe_cambiar = false; ['#c-actual', '#c-nueva', '#c-rep'].forEach(s => $(s).value = ''); toast('Contraseña guardada.'); irInicio();
 });
 $('#b-salir').onclick = async () => { try { await api('POST', '/panel/salir'); } catch (e) {} cerrarLocal(''); };
 
@@ -319,11 +327,29 @@ function imprimir(html) { $('#imprimir').innerHTML = html; window.print(); }
 const ORDEN_EST = { 'Sin salida registrada': 0, 'Trabajando': 1, 'En comida': 2, 'Sin marcas': 3, 'Ya salió': 4, 'Baja': 5 };
 const CLASE_EST = { 'Trabajando': 'trabajando', 'En comida': 'comida', 'Ya salió': 'salio', 'Sin marcas': 'sinmarcas', 'Sin salida registrada': 'alerta', 'Baja': 'sinmarcas' };
 
-async function irEquipo() {
+let modulo = null;
+function montarModulo() {
+  if (modulo) return modulo;
   $('#e-titulo').textContent = yo.rol === 'admin' ? 'Toda la empresa' : 'Mi equipo';
-  vista('equipo'); await cargarEquipo();
-  clearInterval(temporizador); temporizador = setInterval(() => { if (!document.hidden && !$('#v-equipo').hidden && $('#velo').hidden) cargarEquipo(true); }, 60000);
+  modulo = Modulo.montar({
+    raiz: $('#mod-host'), base: '/panel', api, bajar, toast, alcance: yo.rol === 'admin' ? 'toda la empresa' : 'tu equipo',
+    bitacoraNota: yo.rol === 'admin' ? 'Como administrador ves la actividad de toda la empresa.' : 'Aquí ves tu propia actividad.',
+    extras: [{ id: 'equipo', titulo: 'Equipo', el: $('#v-equipo'), alMostrar: () => cargarEquipo() }],
+    descargasExtra: [
+      { texto: 'Descargar marcas sin procesar (CSV)', f: (d, h, n) => ({ ruta: '/panel/marcas.csv?desde=' + d + '&hasta=' + h + (n ? '&num=' + encodeURIComponent(n) : ''), nombre: 'marcas_' + d + '_a_' + h + '.csv' }) },
+      { texto: 'Descargar lista de personal (CSV)', f: () => ({ ruta: '/panel/empleados.csv', nombre: 'personal.csv' }) }
+    ]
+  });
+  const top = () => modulo.ajustarTop(document.querySelector('header').offsetHeight);
+  top(); window.addEventListener('resize', top); setTimeout(top, 300);
+  return modulo;
 }
+function programarRefresco() {
+  clearInterval(temporizador);
+  temporizador = setInterval(() => { if (!document.hidden && modulo && modulo.activa() === 'equipo' && !$('#v-main').hidden && $('#velo').hidden) cargarEquipo(true); }, 60000);
+}
+async function irInicio(tab) { vista('main'); montarModulo(); programarRefresco(); await modulo.mostrar(tab || 'resumen'); }
+const irEquipo = () => irInicio('equipo');
 async function cargarEquipo(silencioso) {
   try {
     const r = await api('GET', '/panel/equipo'); if (!r.ok) return;

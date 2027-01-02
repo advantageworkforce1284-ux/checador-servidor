@@ -182,3 +182,24 @@ create table if not exists autorizaciones (
 create index if not exists autorizaciones_emp on autorizaciones (empresa_id, num, creada desc);
 
 create unique index if not exists empleados_curp on empleados (empresa_id, curp) where curp is not null and curp <> '';
+
+-- ===== Análisis de jornadas: reglas por empresa y ajustes =====
+alter table empresas add column if not exists reglas jsonb not null default '{}'::jsonb;
+
+-- Un ajuste nunca cambia la marca original: es un registro aparte con motivo, autor y estado
+create table if not exists ajustes (
+  id bigserial primary key,
+  empresa_id text not null,
+  num text not null,
+  fecha date not null,
+  campo text not null check (campo in ('ent','sc','rc','sal','inc')),
+  valor_min int,
+  valor_txt text,
+  motivo text not null,
+  por text not null,
+  creado timestamptz not null default now(),
+  estado text not null default 'pendiente' check (estado in ('pendiente','aprobado','rechazado')),
+  resuelto_por text,
+  resuelto_en timestamptz
+);
+create index if not exists ajustes_emp_fecha on ajustes (empresa_id, fecha);

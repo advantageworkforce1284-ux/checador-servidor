@@ -73,6 +73,13 @@ La limpieza es definitiva. El plazo de conservación lo debe confirmar cada empr
 
 La IP se guarda tal como llega en la cabecera `X-Forwarded-For` (la última dirección de la cadena es la que agrega Render y no la puede falsificar quien marca; las anteriores sí). Son avisos para el supervisor, no bloqueos. El código del celular lo genera la página y lo guarda en el navegador: si la persona borra los datos o usa modo incógnito cambia. Conviene mencionarlo en el aviso de privacidad, igual que la IP y la ubicación.
 
+## 4b. Asistencia y jornadas (panel y consola)
+El panel de la empresa y la consola de Advantage comparten un módulo con Resumen del día, Jornadas, Semana y límites, Ajustes, Descargar, Reglas y Bitácora. Los cálculos se hacen en el servidor (`analisis.js`); las pantallas son `modulo.js` y `modulo.css`.
+- El supervisor ve a su gente y el administrador a toda la empresa; ambos pueden registrar y aprobar ajustes. Los ajustes nunca cambian la marca original.
+- Las reglas (tolerancia, comida mínima y máxima, radio, año y tipo de jornada) las cambia el administrador de la empresa (o Advantage desde la consola). Los valores iniciales salen de la hoja Empresa del Excel y, si no hay, de los del diseño.
+- Para que retardos y faltas salgan bien, cada persona necesita en el Excel su turno (con hora de entrada en la hoja Turnos), comida (Dentro o Fuera) y días de descanso.
+- Los criterios de dobles, triples y comida mínima no son asesoría legal: valídalos con un abogado laboral antes de usarlos para pagar nómina.
+
 ## 5. Pruebas
 
 `DATABASE_URL=postgres://… npm test` crea las tablas **borrando todo lo que haya en esa base**: úsalo solo con una base de pruebas. `npm run medir` mide la velocidad.

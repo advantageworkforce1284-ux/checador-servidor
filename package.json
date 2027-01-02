@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node api.test.js && node panel.test.js",
+    "test": "node api.test.js && node panel.test.js && node analisis.test.js",
     "medir": "node medir-velocidad.js"
   },
   "keywords": [],

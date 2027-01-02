@@ -1,0 +1,84 @@
+/* Módulo de análisis de jornadas (lo usan el panel de empresa y la consola de Advantage). Todo va bajo .mod para no chocar con las pantallas que lo alojan. */
+.mod{--bg:#f2f7fa;--card:#fff;--ink:#1f2b36;--muted:#5b6b79;--line:#d9e3ec;--accent:#0079c0;--soft:#e0f0fa;--green:#2f8f1c;--green-soft:#e6f5df;--warn:#b4540f;--warn-soft:#fdebdc;--bad:#b3261e;--bad-soft:#fbe4e2;
+  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.mod *{box-sizing:border-box}
+.mod h2,.mod h3{margin:0;font-weight:700}
+.mod button,.mod select,.mod input,.mod textarea{font:inherit;color:inherit}
+.mod button:focus-visible,.mod select:focus-visible,.mod input:focus-visible{outline:3px solid #7cc4ee;outline-offset:2px}
+.mod .m-wrap{max-width:1180px;margin:0 auto;padding:0 2px}
+.mod .m-bar{position:sticky;top:var(--m-top,62px);z-index:5;background:#f3f6f9;border-bottom:1px solid var(--line);margin:0 -16px 14px;padding:8px 16px}
+.mod .m-bar .m-wrap{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.mod .m-tabs{display:flex;gap:2px;flex-wrap:wrap}
+.mod .m-tab{border:0;background:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14.5px;color:var(--muted);min-height:0;width:auto}
+.mod .m-tab[aria-selected=true]{background:var(--accent);color:#fff}
+.mod .m-tab .m-n{background:var(--warn);color:#fff;border-radius:99px;font-size:11.5px;padding:1px 6px;margin-left:4px}
+.mod .m-days{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap;align-items:center}
+.mod .m-day{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 9px;cursor:pointer;font-size:13px;font-weight:600;line-height:1.15;text-align:center;min-height:0;width:auto;color:var(--ink)}
+.mod .m-day small{display:block;font-weight:500;color:var(--muted)}
+.mod .m-day[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:#00507f}
+.mod .m-day[aria-pressed=true] small{color:#00507f}
+.mod .m-day.hoy small{color:var(--accent);font-weight:700}
+.mod .m-nav{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer;font-weight:700;min-height:0;width:auto;color:var(--ink)}
+.mod .m-panel{display:none}.mod .m-panel.on{display:block}
+.mod .m-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 12px}
+.mod .m-card h2{font-size:16px;margin-bottom:4px}
+.mod .m-sub{color:var(--muted);font-size:13.5px;margin:0 0 12px}
+.mod .m-grid{display:grid;gap:12px}
+.mod .m-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}
+.mod .m-kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;border-left:4px solid var(--accent)}
+.mod .m-kpi.w{border-left-color:#e0894a}.mod .m-kpi.b{border-left-color:var(--bad)}.mod .m-kpi.g{border-left-color:#74d12e}
+.mod .m-kpi small{display:block;color:var(--muted);font-size:12.5px}
+.mod .m-kpi strong{font-size:24px;line-height:1.2;display:block}
+.mod .m-kpi em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.mod .m-two{grid-template-columns:3fr 2fr}
+@media(max-width:860px){.mod .m-two{grid-template-columns:1fr}.mod .m-days{margin-left:0;flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:2px}.mod .m-bar{position:static}.mod .m-tabs{flex-wrap:nowrap;overflow-x:auto;width:100%}.mod .m-tab,.mod .m-day,.mod .m-nav,.mod .m-days .m-btn{flex:none;white-space:nowrap}}
+.mod .m-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.mod .m-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+.mod .m-brow{display:grid;grid-template-columns:minmax(100px,170px) 1fr 84px;gap:10px;align-items:center;padding:5px 0;border-top:1px solid #edf2f6;font-size:13.5px}
+.mod .m-brow:first-of-type{border-top:0}
+.mod .m-brow .m-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mod .m-track{position:relative;height:18px;background:#eef3f7;border-radius:5px;overflow:hidden}
+.mod .m-seg{position:absolute;top:0;height:100%}
+.mod .m-mark{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);opacity:.7}
+.mod .m-alert{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid #edf2f6;font-size:13.5px}
+.mod .m-alert:first-of-type{border-top:0}
+.mod .m-alert .t{flex:1}.mod .m-alert .t b{display:block}.mod .m-alert .t span{color:var(--muted)}
+.mod .m-tw{overflow-x:auto}
+.mod table{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+.mod th,.mod td{padding:7px 9px;text-align:left;border-bottom:1px solid #edf2f6;white-space:nowrap;vertical-align:middle;background:none;border-top:0;border-left:0;border-right:0}
+.mod th{font-size:12px;color:var(--muted);font-weight:600;background:#f7fafc}
+.mod td.n,.mod th.n{text-align:right}
+.mod tr.sel td{background:var(--soft)}
+.mod tbody tr[data-r]{cursor:pointer}
+.mod tbody tr[data-r]:hover td{background:#f4f9fc}
+.mod .m-tools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end;margin-bottom:12px}
+.mod .m-tools label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted);font-weight:600;margin:0}
+.mod select,.mod input[type=text],.mod input[type=number],.mod input[type=time],.mod input[type=date],.mod textarea{width:auto;min-width:140px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;color:var(--ink)}
+.mod .m-tools .ck{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-weight:500;font-size:14px}
+.mod input[type=checkbox]{width:auto;min-width:0}
+.mod .m-stack{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.mod .m-stack label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted);font-weight:600;margin:0}
+.mod .m-stack select,.mod .m-stack input,.mod .m-stack textarea{width:100%}
+.mod .m-tl{position:relative;height:34px;background:#eef3f7;border-radius:6px;margin:6px 0 2px}
+.mod .m-ticks{position:relative;height:16px;font-size:11.5px;color:var(--muted)}
+.mod .m-ticks span{position:absolute;transform:translateX(-50%)}
+.mod .m-calc{display:grid;grid-template-columns:1fr auto;gap:4px 16px;font-size:14px;margin:0}
+.mod .m-calc dt{color:var(--muted)}.mod .m-calc dd{margin:0;text-align:right;font-weight:600}
+.mod .m-calc .tot{border-top:1px solid var(--line);padding-top:6px;color:var(--ink);font-weight:700}
+.mod .m-note{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+.mod .m-leg{border-left:4px solid var(--accent);background:var(--soft);border-radius:0 8px 8px 0;padding:8px 12px;font-size:13.5px;margin-bottom:12px}
+.mod .m-leg.w{border-left-color:#e0894a;background:var(--warn-soft)}
+.mod .m-chip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap;background:#eef2f6;color:var(--muted)}
+.mod .m-chip.ok{background:var(--green-soft);color:var(--green)}.mod .m-chip.warn{background:var(--warn-soft);color:var(--warn)}
+.mod .m-chip.bad{background:var(--bad-soft);color:var(--bad)}.mod .m-chip.info{background:var(--soft);color:#00507f}
+.mod .m-btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:600;font-size:14px;min-height:0;width:auto;color:var(--ink)}
+.mod .m-btn:hover{border-color:var(--accent)}
+.mod .m-btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.mod .m-btn.pri:hover{background:#00659f}
+.mod .m-btn.sm{padding:3px 9px;font-size:13px}
+.mod .m-btn:disabled{opacity:.5;cursor:not-allowed}
+.mod .m-vacio{padding:18px;text-align:center;color:var(--muted)}
+.mod .m-rtab td:nth-child(2){white-space:normal;min-width:200px}
+.mod .m-rtab td:nth-child(5){white-space:normal;min-width:220px;color:var(--muted)}
+.mod .m-rtab input,.mod .m-rtab select{width:96px;min-width:0;padding:4px 6px;border-radius:6px}
+.mod .m-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1f2b36;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:min(560px,92vw);z-index:60}
+@media print{.mod .m-bar{display:none}}
