@@ -164,7 +164,7 @@ module.exports = function montar(app, ctx) {
   panel.get('/equipo', equipo, async (req, res) => {
     const u = req.u, emp = await cargarEmpresa(pool, u.empresa_id), a = alcance(u);
     const { rows } = await pool.query(
-      `select e.num, e.nombre, e.apellidos, e.puesto, e.sede, e.turno, e.estatus, e.supervisor, (e.pin_hash is not null) as tiene_pin, (e.bloqueado_hasta is not null and e.bloqueado_hasta > now()) as bloqueado,
+      `select e.num, e.nombre, e.apellidos, e.curp, e.puesto, e.sede, e.turno, e.estatus, e.supervisor, (e.pin_hash is not null) as tiene_pin, (e.bloqueado_hasta is not null and e.bloqueado_hasta > now()) as bloqueado,
               m.tipo as ultima_tipo, m.ts as ultima_ts, m.jornada_fecha as ultima_jornada, m.bandera as ultima_bandera,
               (select count(*)::int from marcas x where x.empresa_id = e.empresa_id and x.num = e.num and x.ts > now() - interval '7 days' and x.bandera like '%dispositivo_compartido%') as compartido_7d,
               exists (select 1 from autorizaciones z where z.empresa_id = e.empresa_id and z.num = e.num and z.usada is null and z.caduca > now()) as autorizado,
@@ -183,7 +183,7 @@ module.exports = function montar(app, ctx) {
         else estado = r.ultima_tipo === 'SALIDA_COMIDA' ? 'En comida' : 'Trabajando';
       }
       return {
-        num: r.num, nombre: (r.nombre + ' ' + r.apellidos).trim(), puesto: r.puesto, sede: r.sede, turno: r.turno, supervisor: r.supervisor,
+        num: r.num, nombre: (r.nombre + ' ' + r.apellidos).trim(), nombre_pila: r.nombre, apellidos: r.apellidos, curp: r.curp, puesto: r.puesto, sede: r.sede, turno: r.turno, supervisor: r.supervisor,
         estatus: r.estatus, tiene_pin: r.tiene_pin, bloqueado: r.bloqueado, estado,
         ultima_marca: r.ultima_tipo ? { tipo: r.ultima_tipo, hora: horaTxt(r.ultima_ts, emp.zona_horaria), jornada: r.ultima_jornada } : null,
         alertas: { dispositivo_compartido: r.compartido_7d > 0, dispositivo_nuevo: /dispositivo_nuevo/.test(r.ultima_bandera || ''), jornada_anterior_sin_salida: /jornada_anterior_sin_salida/.test(r.ultima_bandera || '') },
@@ -236,6 +236,125 @@ module.exports = function montar(app, ctx) {
     await pool.query("insert into autorizaciones (empresa_id, num, motivo, dada_por, caduca) values ($1,$2,$3,$4, now() + interval '12 hours')", [u.empresa_id, num, motivo.slice(0, 300), u.correo]);
     await log(pool, u.empresa_id, 'AUTORIZACION_REINGRESO', num + ': ' + motivo, actorDe(u));
     res.json({ ok: true, mensaje: 'Listo. ' + (e.nombre + ' ' + e.apellidos).trim() + ' puede volver a entrar una vez en las próximas 12 horas.' });
+  });
+
+  /* ---------- Descargas en CSV (abre en Excel) ---------- */
+  const csvCelda = t => /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  // Evita que Excel interprete texto como fórmula: se antepone un apóstrofo a lo que empieza con = + - @
+  const seguro = v => { const t = v === null || v === undefined ? '' : String(v); return /^[=+\-@]/.test(t) ? "'" + t : t; };
+  const csv = (cols, filas) => '\ufeff' + [cols.join(','), ...filas.map(f => f.map(v => csvCelda(seguro(v))).join(','))].join('\r\n') + '\r\n';
+  const enviarCsv = (res, nombre, texto) => { res.set('Content-Type', 'text/csv; charset=utf-8'); res.set('Content-Disposition', 'attachment; filename="' + nombre + '"'); res.send(texto); };
+
+  panel.get('/marcas.csv', equipo, async (req, res) => {
+    const u = req.u, emp = await cargarEmpresa(pool, u.empresa_id), a = alcance(u);
+    const f = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : null;
+    const desde = f(req.query.desde), hasta = f(req.query.hasta) || desde;
+    if (!desde) return res.status(400).json({ ok: false, mensaje: 'Indica desde qué fecha.' });
+    const { rows } = await pool.query(
+      `select m.num, e.nombre, e.apellidos, m.jornada_fecha::text as fecha, to_char(m.ts at time zone $7, 'HH24:MI:SS') as hora, m.tipo, m.fuera_de_zona, m.dist_sede_m, m.bandera, m.dispositivo_id, m.ip
+       from marcas m join empleados e on e.empresa_id = m.empresa_id and e.num = m.num
+       where m.empresa_id = $1 and m.jornada_fecha between $2::date and $3::date and ($4::boolean or lower(e.supervisor) = $5) and ($6::text is null or m.num = $6)
+       order by m.jornada_fecha, e.apellidos, e.nombre, m.ts limit 100000`, [u.empresa_id, desde, hasta, a.todos, a.correo, req.query.num ? String(req.query.num) : null, emp.zona_horaria]);
+    const NOMBRES = { ENTRADA: 'Entrada', SALIDA_COMIDA: 'Salida a comer', REGRESO_COMIDA: 'Regreso de comer', SALIDA: 'Salida' };
+    const cols = ['Número', 'Nombre', 'Fecha de la jornada', 'Hora', 'Tipo de marca', 'Fuera de zona', 'Distancia a la sede (m)', 'Observaciones'].concat(u.rol === 'admin' ? ['Dispositivo', 'IP'] : []);
+    const filas = rows.map(r => [r.num, (r.nombre + ' ' + r.apellidos).trim(), r.fecha, r.hora, NOMBRES[r.tipo] || r.tipo, r.fuera_de_zona === true ? 'Sí' : r.fuera_de_zona === false ? 'No' : '', r.dist_sede_m === null ? '' : r.dist_sede_m, r.bandera || ''].concat(u.rol === 'admin' ? [r.dispositivo_id || '', r.ip || ''] : []));
+    await log(pool, u.empresa_id, 'DESCARGA_MARCAS', desde + ' a ' + hasta + ' (' + filas.length + ' filas)', actorDe(u));
+    enviarCsv(res, 'marcas_' + u.empresa_id + '_' + desde + '_a_' + hasta + '.csv', csv(cols, filas));
+  });
+
+  panel.get('/empleados.csv', equipo, async (req, res) => {
+    const u = req.u, a = alcance(u);
+    const { rows } = await pool.query('select num, nombre, apellidos, curp, puesto, sede, turno, supervisor, estatus, fecha_ingreso::text as ingreso from empleados where empresa_id = $1 and ($2::boolean or lower(supervisor) = $3) order by apellidos, nombre, num', [u.empresa_id, a.todos, a.correo]);
+    await log(pool, u.empresa_id, 'DESCARGA_PERSONAL', rows.length + ' personas', actorDe(u));
+    enviarCsv(res, 'personal_' + u.empresa_id + '.csv', csv(['Número', 'Nombre', 'Apellidos', 'CURP', 'Puesto', 'Sede', 'Turno', 'Supervisor', 'Estatus', 'Fecha de ingreso'], rows.map(r => [r.num, r.nombre, r.apellidos, r.curp, r.puesto, r.sede, r.turno, r.supervisor, r.estatus, r.ingreso])));
+  });
+
+  /* ---------- Altas, bajas y correcciones (el número de empleado no se cambia) ---------- */
+  panel.get('/catalogos', equipo, async (req, res) => {
+    const u = req.u;
+    const { rows: sedes } = await pool.query('select nombre from sedes where empresa_id = $1 order by nombre', [u.empresa_id]);
+    const { rows: turnos } = await pool.query('select nombre from turnos where empresa_id = $1 order by nombre', [u.empresa_id]);
+    const { rows: sup } = await pool.query("select correo, nombre from usuarios_panel where empresa_id = $1 and activo and rol in ('admin','supervisor') order by nombre", [u.empresa_id]);
+    res.json({ ok: true, sedes: sedes.map(x => x.nombre), turnos: turnos.map(x => x.nombre), supervisores: u.rol === 'admin' ? sup : [{ correo: u.correo, nombre: u.nombre }] });
+  });
+
+  const limpio = (v, max = 120) => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+  const CAMPOS = ['nombre', 'apellidos', 'curp', 'puesto', 'sede', 'turno'];
+  function validarCampos(c, exigirNombre) {
+    if (exigirNombre && (!c.nombre || !c.apellidos)) return 'Escribe el nombre y los apellidos.';
+    if (c.curp && !plantilla.curpValida(c.curp)) return 'La CURP no tiene un formato válido (18 caracteres).';
+    return null;
+  }
+
+  panel.post('/empleado/alta', equipo, async (req, res) => {
+    const u = req.u, b = req.body || {};
+    const num = limpio(b.num, 30);
+    if (!/^[A-Za-z0-9._-]{1,30}$/.test(num)) return res.status(400).json({ ok: false, mensaje: 'El número de empleado solo puede llevar letras, números, punto, guion o guion bajo.' });
+    const c = { nombre: limpio(b.nombre), apellidos: limpio(b.apellidos), curp: limpio(b.curp, 18).toUpperCase(), puesto: limpio(b.puesto), sede: limpio(b.sede), turno: limpio(b.turno) };
+    const err = validarCampos(c, true); if (err) return res.status(400).json({ ok: false, mensaje: err });
+    let sup = u.correo;
+    if (u.rol === 'admin' && b.supervisor) { const { rows: [x] } = await pool.query("select correo from usuarios_panel where empresa_id = $1 and correo = $2 and activo and rol in ('admin','supervisor')", [u.empresa_id, correoNorm(b.supervisor)]); if (!x) return res.status(400).json({ ok: false, mensaje: 'Ese supervisor no existe en la empresa.' }); sup = x.correo; }
+    const { rows: [ya] } = await pool.query('select estatus from empleados where empresa_id = $1 and num = $2', [u.empresa_id, num]);
+    if (ya) return res.status(409).json({ ok: false, mensaje: 'Ya existe una persona con el número ' + num + (String(ya.estatus).toLowerCase() === 'baja' ? ' (está dada de baja; si es la misma persona, reactívala).' : '. Usa otro número.') });
+    try {
+      await pool.query("insert into empleados (empresa_id, num, nombre, apellidos, curp, puesto, sede, turno, supervisor, estatus, fecha_ingreso) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'activo', (now() at time zone (select zona_horaria from empresas where id = $1))::date)",
+        [u.empresa_id, num, c.nombre, c.apellidos, c.curp || null, c.puesto || null, c.sede || null, c.turno || null, sup]);
+    } catch (e) { if (e && e.code === '23505') return res.status(409).json({ ok: false, mensaje: 'Esa CURP ya está registrada en la empresa con otro número.' }); throw e; }
+    await log(pool, u.empresa_id, 'EMPLEADO_ALTA', num + ' ' + c.nombre + ' ' + c.apellidos, actorDe(u));
+    res.json({ ok: true, num, mensaje: 'Listo. ' + c.nombre + ' quedó dado de alta. Falta generarle su PIN.' });
+  });
+
+  panel.post('/empleado/corregir', equipo, async (req, res) => {
+    const u = req.u, b = req.body || {}, num = String(b.num || '');
+    const e = await empleadoDelAlcance(u, num);
+    if (!e) return res.status(404).json({ ok: false, mensaje: 'Esa persona no está en tu equipo.' });
+    const c = {};
+    for (const k of CAMPOS) if (b[k] !== undefined) c[k] = k === 'curp' ? limpio(b[k], 18).toUpperCase() : limpio(b[k]);
+    const err = validarCampos({ ...e, ...c }, false); if (err) return res.status(400).json({ ok: false, mensaje: err });
+    if ((c.nombre !== undefined && !c.nombre) || (c.apellidos !== undefined && !c.apellidos)) return res.status(400).json({ ok: false, mensaje: 'El nombre y los apellidos no pueden quedar vacíos.' });
+    let supNuevo;
+    if (u.rol === 'admin' && b.supervisor !== undefined) {
+      const { rows: [x] } = await pool.query("select correo from usuarios_panel where empresa_id = $1 and correo = $2 and activo and rol in ('admin','supervisor')", [u.empresa_id, correoNorm(b.supervisor)]);
+      if (!x) return res.status(400).json({ ok: false, mensaje: 'Ese supervisor no existe en la empresa.' }); supNuevo = x.correo;
+    }
+    const cambios = [];
+    for (const k of CAMPOS) if (c[k] !== undefined && String(c[k] || '') !== String(e[k] || '')) cambios.push([k, e[k] || '', c[k]]);
+    if (supNuevo !== undefined && String(supNuevo) !== String(e.supervisor || '').toLowerCase()) cambios.push(['supervisor', e.supervisor || '', supNuevo]);
+    if (!cambios.length) return res.json({ ok: true, mensaje: 'No había nada que cambiar.' });
+    const sets = cambios.map((x, i) => x[0] + ' = $' + (i + 3)).join(', ');
+    try { await pool.query('update empleados set ' + sets + ' where empresa_id = $1 and num = $2', [u.empresa_id, num, ...cambios.map(x => x[2] || null)]); }
+    catch (er) { if (er && er.code === '23505') return res.status(409).json({ ok: false, mensaje: 'Esa CURP ya está registrada en la empresa con otro número.' }); throw er; }
+    await log(pool, u.empresa_id, 'EMPLEADO_CORREGIDO', num + ': ' + cambios.map(x => x[0] + ' "' + x[1] + '" → "' + x[2] + '"').join('; '), actorDe(u));
+    res.json({ ok: true, mensaje: 'Cambios guardados.' });
+  });
+
+  panel.post('/empleado/estatus', equipo, async (req, res) => {
+    const u = req.u, b = req.body || {}, num = String(b.num || ''), nuevo = b.estatus === 'baja' ? 'baja' : b.estatus === 'activo' ? 'activo' : null;
+    if (!nuevo) return res.status(400).json({ ok: false, mensaje: 'Indica si es alta o baja.' });
+    const e = await empleadoDelAlcance(u, num);
+    if (!e) return res.status(404).json({ ok: false, mensaje: 'Esa persona no está en tu equipo.' });
+    if (u.num && String(u.num) === num) return res.status(403).json({ ok: false, mensaje: 'No puedes darte de baja a ti mismo.' });
+    if (nuevo === 'baja') {
+      const { rows: [adm] } = await pool.query("select 1 from usuarios_panel where empresa_id = $1 and num = $2 and rol = 'admin' and activo", [u.empresa_id, num]);
+      if (adm && u.rol !== 'admin') return res.status(403).json({ ok: false, mensaje: 'La baja de un administrador la hace otro administrador.' });
+    }
+    await pool.query('update empleados set estatus = $3 where empresa_id = $1 and num = $2', [u.empresa_id, num, nuevo]);
+    await log(pool, u.empresa_id, nuevo === 'baja' ? 'EMPLEADO_BAJA' : 'EMPLEADO_REACTIVADO', num + (b.motivo ? ': ' + limpio(b.motivo, 200) : ''), actorDe(u));
+    res.json({ ok: true, mensaje: nuevo === 'baja' ? 'Dado de baja. Su historial se conserva y ya no puede marcar.' : 'Reactivado.' });
+  });
+
+  // PIN para todos los del equipo que todavía no tienen; se muestran una sola vez
+  panel.post('/pines-faltantes', equipo, async (req, res) => {
+    const u = req.u, a = alcance(u);
+    const { rows } = await pool.query("select e.num, e.nombre, e.apellidos from empleados e where e.empresa_id = $1 and lower(e.estatus) = 'activo' and e.pin_hash is null and ($2::boolean or lower(e.supervisor) = $3) and ($4::text is null or e.num <> $4) order by e.apellidos, e.nombre", [u.empresa_id, a.todos, a.correo, u.num ? String(u.num) : null]);
+    const pines = [];
+    for (const r of rows) {
+      const pin = pinAleatorio(), salt = nuevaSal();
+      await pool.query('update empleados set pin_hash = $3, salt = $4, intentos = 0, bloqueado_hasta = null where empresa_id = $1 and num = $2', [u.empresa_id, r.num, await scrypt(pin, salt), salt]);
+      pines.push({ num: r.num, nombre: (r.nombre + ' ' + r.apellidos).trim(), pin });
+    }
+    await log(pool, u.empresa_id, 'PIN_GENERADO_LOTE', pines.length + ' personas', actorDe(u));
+    res.json({ ok: true, pines });
   });
 
   app.use('/panel', panel);

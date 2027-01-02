@@ -308,6 +308,86 @@ async function ok(nombre, f) { n++; try { await f(); console.log('  ✓', nombre
     const r = await fetch(base + '/consola'); assert.equal(r.status, 200); assert.equal(r.headers.get('x-frame-options'), 'DENY'); assert.match(await r.text(), /Consola Advantage/);
   });
 
+  console.log('Descargas, altas, bajas y correcciones');
+  await pool.query("update usuarios_panel set puede_aprobar = true where correo = 'carlos.diaz@demo.mx'");
+  const tokC2 = (await login(COD, 'carlos.diaz@demo.mx', 'Nueva2027' + 'carlos.diaz@demo.mx'.length)).body;
+  await ok('(el supervisor vuelve a entrar con su contraseña; su acceso se había restablecido antes)', async () => {
+    const r = await j('POST', '/consola/acceso/restablecer', { empresa: COD, correo: 'carlos.diaz@demo.mx' }, tokA);
+    const e = await login(COD, 'carlos.diaz@demo.mx', r.body.clave); global.tokC = e.body.token;
+    assert.equal((await j('POST', '/panel/cambiar-clave', { actual: r.body.clave, nueva: 'Carlos2027ok' }, global.tokC)).body.ok, true);
+  });
+  const fetchCsv = async (ruta, tok) => { const r = await fetch(base + ruta, { headers: { Authorization: 'Bearer ' + tok } }); return { status: r.status, tipo: r.headers.get('content-type'), texto: await r.text() }; };
+  const rango = '?desde=' + new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10) + '&hasta=' + new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  await ok('el administrador descarga las marcas de toda la empresa y el supervisor solo las de su equipo', async () => {
+    const a = await fetchCsv('/panel/marcas.csv' + rango, tokL), s = await fetchCsv('/panel/marcas.csv' + rango, global.tokC);
+    const crudo = Buffer.from(await (await fetch(base + '/panel/marcas.csv' + rango, { headers: { Authorization: 'Bearer ' + tokL } })).arrayBuffer()); assert.deepEqual([...crudo.slice(0, 3)], [0xEF, 0xBB, 0xBF]); // lleva la marca que hace que Excel lea bien los acentos
+    assert.equal(a.status, 200); assert.match(a.tipo, /text\/csv/); assert.ok(a.texto.startsWith('Número,Nombre,'));
+    assert.match(a.texto.split('\r\n')[0], /Dispositivo,IP/); assert.doesNotMatch(s.texto.split('\r\n')[0], /Dispositivo/);
+    const nums = t => new Set(t.split('\r\n').slice(1).filter(Boolean).map(l => l.split(',')[0]));
+    assert.ok(nums(a.texto).size >= nums(s.texto).size); assert.ok([...nums(s.texto)].every(n => ['1001', '1002', '1005'].includes(n)));
+    assert.ok((await pool.query("select count(*)::int as n from bitacora where tipo = 'DESCARGA_MARCAS'")).rows[0].n >= 2);
+  });
+  await ok('la lista de personal se descarga en CSV, cada quien con su alcance', async () => {
+    const a = await fetchCsv('/panel/empleados.csv', tokL), s = await fetchCsv('/panel/empleados.csv', global.tokC);
+    assert.equal(a.texto.trim().split('\r\n').length - 1, 5); assert.equal(s.texto.trim().split('\r\n').length - 1, 3);
+    assert.equal((await fetchCsv('/panel/empleados.csv', 'inventado')).status, 401);
+  });
+  await ok('una celda que empieza con = no se vuelve fórmula en Excel', async () => {
+    await pool.query("update empleados set puesto = '=HYPERLINK(\"http://x\")' where empresa_id = $1 and num = '1001'", [COD]);
+    const a = await fetchCsv('/panel/empleados.csv', tokL); assert.match(a.texto, /"'=HYPERLINK\(""http:\/\/x""\)"/);
+    await pool.query("update empleados set puesto = 'Analista' where empresa_id = $1 and num = '1001'", [COD]);
+  });
+  let nuevoNum = '2001';
+  await ok('el supervisor da de alta a alguien y queda en su equipo', async () => {
+    const mal = await j('POST', '/panel/empleado/alta', { num: nuevoNum, nombre: 'Rosa', apellidos: 'Lara', curp: 'XXX' }, global.tokC); assert.equal(mal.status, 400);
+    const r = await j('POST', '/panel/empleado/alta', { num: nuevoNum, nombre: 'Rosa', apellidos: 'Lara Soto', puesto: 'Auxiliar', supervisor: 'otro@demo.mx' }, global.tokC); assert.equal(r.body.ok, true);
+    assert.equal((await pool.query('select supervisor from empleados where empresa_id = $1 and num = $2', [COD, nuevoNum])).rows[0].supervisor, 'carlos.diaz@demo.mx'); // el supervisor no reparte gente a otros
+    assert.equal((await j('POST', '/panel/empleado/alta', { num: nuevoNum, nombre: 'Otra', apellidos: 'Persona' }, global.tokC)).status, 409); // el número no se repite
+    assert.ok((await j('GET', '/panel/equipo', null, global.tokC)).body.gente.some(x => x.num === nuevoNum));
+  });
+  await ok('la CURP no se repite en la empresa', async () => {
+    const r = await j('POST', '/panel/empleado/alta', { num: '2002', nombre: 'Copia', apellidos: 'Repetida', curp: 'RACA900214MNLMNN08' }, tokL); assert.equal(r.status, 409);
+  });
+  await ok('se corrige el nombre con bitácora (antes y después) y el número no cambia', async () => {
+    const r = await j('POST', '/panel/empleado/corregir', { num: nuevoNum, nombre: 'Rosa María', apellidos: 'Lara Soto', num_nuevo: '9999' }, global.tokC); assert.equal(r.body.ok, true);
+    assert.equal((await pool.query('select nombre from empleados where empresa_id = $1 and num = $2', [COD, nuevoNum])).rows[0].nombre, 'Rosa María');
+    assert.equal((await pool.query('select count(*)::int as n from empleados where empresa_id = $1 and num = $2', [COD, '9999'])).rows[0].n, 0);
+    const b = (await pool.query("select detalle, actor from bitacora where tipo = 'EMPLEADO_CORREGIDO' and detalle like $1", [nuevoNum + ':%'])).rows;
+    assert.equal(b.length, 1); assert.match(b[0].detalle, /nombre "Rosa" → "Rosa María"/); assert.match(b[0].actor, /carlos.diaz/);
+  });
+  await ok('un supervisor no corrige a gente de otro equipo ni cambia supervisores; el administrador sí', async () => {
+    assert.equal((await j('POST', '/panel/empleado/corregir', { num: '1003', nombre: 'X' }, global.tokC)).status, 404);
+    await j('POST', '/panel/empleado/corregir', { num: nuevoNum, supervisor: 'laura.mendez@demo.mx' }, global.tokC);
+    assert.equal((await pool.query('select supervisor from empleados where empresa_id = $1 and num = $2', [COD, nuevoNum])).rows[0].supervisor, 'carlos.diaz@demo.mx');
+    assert.equal((await j('POST', '/panel/empleado/corregir', { num: nuevoNum, supervisor: 'laura.mendez@demo.mx' }, tokL)).body.ok, true);
+    assert.equal((await j('POST', '/panel/empleado/corregir', { num: nuevoNum, supervisor: 'carlos.diaz@demo.mx' }, tokL)).body.ok, true);
+  });
+  await ok('PIN en lote: solo a quienes no tienen, cada uno con su alcance', async () => {
+    const r = await j('POST', '/panel/pines-faltantes', {}, global.tokC);
+    assert.ok(r.body.pines.some(p => p.num === nuevoNum)); assert.ok(r.body.pines.every(p => /^\d{6}$/.test(p.pin)));
+    assert.equal((await j('POST', '/panel/pines-faltantes', {}, global.tokC)).body.pines.length, 0);
+    const pin = r.body.pines.find(p => p.num === nuevoNum).pin;
+    assert.equal((await api({ accion: 'estado', ...E(nuevoNum, pin) })).ok, true);
+  });
+  await ok('la baja impide marcar, conserva el historial y se puede reactivar', async () => {
+    const pin = (await j('POST', '/panel/pin', { num: nuevoNum }, global.tokC)).body.pin;
+    assert.equal((await j('POST', '/panel/empleado/estatus', { num: nuevoNum, estatus: 'baja', motivo: 'Renunció' }, global.tokC)).body.ok, true);
+    const m = await api({ accion: 'estado', ...E(nuevoNum, pin) }); assert.equal(m.ok, false);
+    assert.equal((await j('POST', '/panel/empleado/estatus', { num: nuevoNum, estatus: 'activo' }, global.tokC)).body.ok, true);
+    assert.equal((await api({ accion: 'estado', ...E(nuevoNum, pin) })).ok, true);
+  });
+  await ok('nadie se da de baja a sí mismo, y el supervisor no da de baja a un administrador', async () => {
+    await pool.query("update usuarios_panel set num = '1003' where correo = 'laura.mendez@demo.mx'");
+    assert.equal((await j('POST', '/panel/empleado/estatus', { num: '1003', estatus: 'baja' }, tokL)).status, 403);
+    await pool.query("update usuarios_panel set num = '1005' where correo = 'carlos.diaz@demo.mx'"); // Carlos también marca
+    await pool.query("update usuarios_panel set num = '1002' where correo = 'jorge.rivas@demo.mx'");
+    assert.equal((await j('POST', '/panel/empleado/estatus', { num: '1002', estatus: 'baja' }, global.tokC)).status, 403);
+  });
+  await ok('el catálogo de sedes y turnos alimenta los formularios', async () => {
+    const r = (await j('GET', '/panel/catalogos', null, tokL)).body; assert.deepEqual(r.sedes, ['Matriz Monterrey']); assert.equal(r.turnos.length, 2); assert.ok(r.supervisores.length >= 3);
+    assert.equal((await j('GET', '/panel/catalogos', null, global.tokC)).body.supervisores.length, 1);
+  });
+
   console.log('\n' + (n - fallos) + ' de ' + n + ' pruebas pasaron' + (fallos ? ' · FALLARON ' + fallos : ''));
   srv.close(); await pool.end(); process.exit(fallos ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

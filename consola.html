@@ -30,7 +30,7 @@ button.grande .icono{font-size:32px;display:block;margin-bottom:6px}
 button.grande b{display:block;font-size:19px;color:var(--az2)}
 button.grande span.t{color:#4a5b6b;font-size:15px}
 label{display:block;font-weight:600;margin:14px 0 6px}
-input[type=text],input[type=email],input[type=password],input[type=number],select{font:inherit;width:100%;padding:13px 14px;border:2px solid var(--borde);border-radius:10px;background:#fff}
+input[type=date],input[type=text],input[type=email],input[type=password],input[type=number],select{font:inherit;width:100%;padding:13px 14px;border:2px solid var(--borde);border-radius:10px;background:#fff}
 input:focus,select:focus{outline:none;border-color:var(--az)}
 .fila{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 .error{background:#FDECEA;border:1px solid #F3B7B2;color:var(--mal);padding:12px 14px;border-radius:10px;margin:12px 0}
@@ -221,7 +221,6 @@ a.volver{display:inline-block;margin:0 0 10px;color:var(--az);font-weight:600;cu
 <div id="imprimir"></div>
 
 <script>
-const PANEL_DISPONIBLE = false; // cuando exista la pantalla del panel se pone en true
 const $ = s => document.querySelector(s);
 const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let token = null, yo = null, ultimo = { archivo: null, codigo: '', fijo: null };
@@ -454,7 +453,7 @@ function tablaAccesos(accesos) {
 function pintarListo(x) {
   const nuevos = x.accesos.filter(a => a.clave);
   const texto = nuevos.map(a => a.nombre + ' · ' + a.correo + ' · contraseña temporal: ' + a.clave).join('\n');
-  const panel = location.origin + '/panel';
+  const panel = location.origin + '/panel?e=' + encodeURIComponent(x.codigo);
   $('#l-cuerpo').innerHTML =
     '<div class="pasos"><span class="hecho">1. Subir el Excel</span><span class="hecho">2. Revisar</span><span class="act">3. Listo</span></div>' +
     '<div class="bien"><b>✔ ' + (x.existia ? 'Cambios guardados' : 'La empresa quedó creada') + ': ' + esc(x.empresa) + '</b> (código ' + esc(x.codigo) + ')</div>' +
@@ -465,7 +464,7 @@ function pintarListo(x) {
     (nuevos.length ? '<div class="amarillo"><b>Estas contraseñas se muestran una sola vez.</b> Entrégaselas a cada persona. Al entrar, cada quien elegirá su propia contraseña.</div>' : '<p>Nadie nuevo recibió acceso en esta ocasión.</p>') +
     tablaAccesos(x.accesos) +
     (nuevos.length ? '<div class="fila"><button class="chico" data-copiar="' + esc(texto) + '">Copiar todo</button><button class="chico" id="l-imprimir">Imprimir</button></div>' : '') +
-    (PANEL_DISPONIBLE ? '<p class="chico-t" style="margin-top:14px">Dirección del panel: <b>' + esc(panel) + '</b></p>' : '') + '</div>' +
+    '<p style="margin:16px 0 4px"><b>Dirección del panel</b> (la entregas junto con las contraseñas):</p><div class="enlace">' + esc(panel) + '</div><div class="fila"><button class="chico" data-copiar="' + esc(panel) + '">Copiar dirección</button></div></div>' +
     '<div class="tarjeta"><h2>Resumen</h2><ul class="lista"><li>' + x.resumen.empleados_nuevos + ' empleado(s) nuevo(s)</li>' + (x.resumen.empleados_corregidos ? '<li>' + x.resumen.empleados_corregidos + ' corregido(s)</li>' : '') + (x.resumen.filas_omitidas ? '<li>' + x.resumen.filas_omitidas + ' fila(s) omitida(s)</li>' : '') + '<li>' + x.resumen.sedes + ' sede(s) y ' + x.resumen.turnos + ' turno(s)</li></ul>' +
     '<div class="fila"><button class="principal" id="l-ver">Ver la empresa</button><button id="l-otra">Crear otra empresa</button><button id="l-inicio">Ir al inicio</button></div></div>';
   enlazarCopiar($('#l-cuerpo'));
@@ -509,6 +508,7 @@ function pintarDetalle(r) {
   $('#d-cuerpo').innerHTML =
     '<h1>' + esc(e.razon_social) + (e.es_prueba ? '<span class="insignia p">pruebas</span>' : '') + '</h1><p class="sub">Código ' + esc(id) + ' · ' + r.empleados.activos + ' empleado(s) activo(s)' + (r.empleados.sin_pin ? ' · ' + r.empleados.sin_pin + ' sin PIN' : '') + '</p>' +
     '<div class="tarjeta"><h2>Enlace para los empleados</h2><div class="enlace">' + esc(r.enlace) + '</div><div class="fila"><button class="chico" data-copiar="' + esc(r.enlace) + '">Copiar enlace</button></div><div class="qr">' + r.qr + '</div></div>' +
+    '<div class="tarjeta"><h2>Panel del administrador y los supervisores</h2><div class="enlace">' + esc(location.origin + '/panel?e=' + id) + '</div><div class="fila"><button class="chico" data-copiar="' + esc(location.origin + '/panel?e=' + id) + '">Copiar dirección</button></div></div>' +
     '<div class="tarjeta"><h2>Agregar o corregir personas</h2><p class="chico-t">Sube el Excel actualizado de la empresa. No se duplica a nadie y no se borra a nadie.</p><button class="principal" id="d-subir">Subir Excel</button></div>' +
     '<div class="tarjeta"><h2>Personas con acceso al panel</h2>' + (filas ? '<table><tr><th>Persona</th><th>Nivel</th><th>Estado</th><th></th></tr>' + filas + '</table>' : '<p>Nadie todavía.</p>') +
     '<h2 style="margin-top:22px">Agregar a una persona al panel</h2><div class="fila" style="margin-top:0"><input id="d-nom" type="text" placeholder="Nombre" style="flex:1;min-width:180px"><input id="d-cor" type="email" placeholder="Correo" style="flex:1;min-width:200px"><select id="d-niv" style="max-width:220px"><option value="supervisor">Supervisor de equipo</option><option value="admin">Administrador</option></select><button class="principal" id="d-agregar">Agregar</button></div></div>' +
